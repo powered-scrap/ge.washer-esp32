@@ -5,6 +5,10 @@ lot, if you can still find one. This project replaces it with a cheap **ESP32 4-
 running [ESPHome](https://esphome.io), plus two relay modules. The ESP32 runs the whole wash
 itself, and you drive it from a web page on your phone.
 
+![The web page served by the ESP32, mid-wash: time left, program buttons with estimated times, relays, this wash's steps, and the programs table](docs/images/web-page.png)
+
+*The page the ESP32 serves, during a Heavy duty wash (demo data).*
+
 **Replaces the GE 175D2750G004 timer (Kingston M280)**, the mechanical timer in the
 **GE WCXR1070T4WW** top-load washer.
 
@@ -113,6 +117,11 @@ numbers come from parts-retailer listings, and GE may list them differently.
 
 1. **Read [docs/WIRING.md](docs/WIRING.md)** and print
    [docs/wiring-picture.pdf](docs/wiring-picture.pdf): two pages, with every wire numbered.
+
+   | Side 1: 120 V wires | Side 2: low-voltage wires and lid switch |
+   |---|---|
+   | [![Wiring picture, side 1](docs/images/wiring-side1.png)](docs/wiring-picture.pdf) | [![Wiring picture, side 2](docs/images/wiring-side2.png)](docs/wiring-picture.pdf) |
+
 2. **Install ESPHome:** `pipx install esphome` (or see esphome.io).
 3. **Secrets:** copy `firmware/secrets.example.yaml` to `firmware/secrets.yaml` and fill it in.
    That's your Wi-Fi, the API key (the file shows how to make one), and the OTA, web and
@@ -150,6 +159,7 @@ numbers come from parts-retailer listings, and GE may list them differently.
 | `monitor/washmon.py`, `monitor/ui.html`, `monitor/washmon.service` | Optional recorder with full history, and a systemd unit |
 | `washerctl` | Command-line control |
 | `docs/WIRING.md`, `docs/wiring-picture.pdf`, `docs/wiring.txt` | Wiring: steps and tables, printable picture, netlist |
+| `docs/images/` | README pictures: the web page and previews of the two wiring pages |
 | `docs/diagram/` | Source of the wiring picture (`python3 make_diagram.py out.html`) |
 | `docs/PARTS.md` | Parts list |
 | `docs/USER-GUIDE.md` | How to use it day to day |
