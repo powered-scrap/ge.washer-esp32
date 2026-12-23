@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0e1116"><title>Washer</title>
+<style>
+:root{--bg:#0e1116;--card:#171b22;--line:#262c36;--tx:#e8ecf1;--mut:#8b95a5;--acc:#4cc2ff;--ok:#3ddc84;--warn:#ffb547;--bad:#ff5d5d;--hot:#ff6b4a;--cold:#4ca8ff;--pump:#b48cff;--motor:#ffd24a;--dir:#3ddcc4}
+*{box-sizing:border-box}html,body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+a{color:var(--acc);text-decoration:none}.wrap{max-width:980px;margin:0 auto;padding:14px 14px 40px}
+header{display:flex;align-items:center;gap:12px;margin-bottom:14px}header h1{font-size:20px;margin:0}
+nav{margin-left:auto;display:flex;gap:6px}nav a{padding:7px 12px;border-radius:999px;color:var(--mut);border:1px solid var(--line);font-size:14px}nav a.on{color:var(--tx);background:var(--card)}
+.pill{display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--mut)}.dot{width:10px;height:10px;border-radius:50%;background:var(--bad)}.dot.on{background:var(--ok)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;margin-bottom:12px}
+.card h2{font-size:13px;text-transform:uppercase;letter-spacing:1px;color:var(--mut);margin:0 0 10px;font-weight:600}
+.grid{display:grid;gap:12px}@media(min-width:760px){.g2{grid-template-columns:1.25fr 1fr}}
+.big{font-size:34px;font-weight:800;line-height:1.1;text-transform:capitalize}.sub{color:var(--mut);font-size:14px}
+.bar{height:10px;background:#0b0e13;border-radius:6px;overflow:hidden;margin:12px 0 6px;border:1px solid var(--line)}.bar>i{display:block;height:100%;background:var(--acc);transition:width .5s}
+.row{display:flex;justify-content:space-between;gap:10px;font-size:14px;color:var(--mut)}.row b{color:var(--tx);font-variant-numeric:tabular-nums}
+.relays{display:grid;grid-template-columns:repeat(6,1fr);gap:8px}@media(max-width:520px){.relays{grid-template-columns:repeat(3,1fr)}}
+.rl{border:1px solid var(--line);border-radius:12px;padding:10px 6px;text-align:center;background:#11151b}
+.rl .ic{width:14px;height:14px;border-radius:50%;margin:0 auto 6px;background:#2a313c}.rl .n{font-size:13px;color:var(--mut)}.rl .v{font-weight:800;font-size:15px;margin-top:2px;color:#5b6575}
+.rl.on{border-color:var(--c);background:color-mix(in srgb,var(--c) 14%,#11151b)}.rl.on .ic{background:var(--c);box-shadow:0 0 12px var(--c)}.rl.on .v{color:var(--c)}
+.tl{display:flex;gap:4px}.tl .s{flex:1;min-width:0}.tl .s .b{height:12px;border-radius:4px;background:#232a34}.tl .s.done .b{background:var(--ok)}
+.tl .s.current .b{background:linear-gradient(90deg,var(--acc) var(--p),#232a34 var(--p))}
+.tl .s .l{font-size:11px;color:var(--mut);margin-top:5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-transform:capitalize}.tl .s.current .l{color:var(--tx);font-weight:700}.tl .s .t{font-size:11px;color:#5b6575}
+.lvl{display:flex;gap:10px;align-items:center}.tank{width:46px;height:64px;border:2px solid #3a4352;border-radius:6px 6px 10px 10px;position:relative;overflow:hidden;flex:none}.tank i{position:absolute;left:0;right:0;bottom:0;background:linear-gradient(#4ca8ffcc,#2c6fd1);transition:height .6s}
+.lidw{background:#2c2410;border:1px solid var(--warn);color:#ffe2b0;border-radius:14px;padding:12px 14px;margin-bottom:12px;font-weight:700;display:none}
+.fault{background:#3a1416;border:1px solid var(--bad);color:#ffd0d0;border-radius:14px;padding:12px 14px;margin-bottom:12px;font-weight:700;display:none}
+table{width:100%;border-collapse:collapse;font-size:14px}td,th{padding:7px 6px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}th{color:var(--mut);font-weight:600;font-size:12px;text-transform:uppercase}
+td.num{font-variant-numeric:tabular-nums;white-space:nowrap}.ev{font-size:13px;max-height:420px;overflow:auto}.ev td:first-child{color:var(--mut);white-space:nowrap}
+.out{font-weight:700}.out.c1{color:var(--ok)}.out.c3,.out.c4{color:var(--bad)}.out.c2{color:var(--warn)}.out.c0{color:var(--acc)}
+.wl a{display:block;padding:12px 4px;border-bottom:1px solid var(--line);color:var(--tx)}.wl .r1{display:flex;justify-content:space-between;gap:8px}.wl .r2{color:var(--mut);font-size:13px;margin-top:3px}
+.btns{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px}.btns button{padding:14px 10px;border-radius:14px;border:1px solid var(--line);background:#11151b;color:var(--tx);font-size:16px;font-weight:700}
+.btns button.go{background:#123d2a;border-color:var(--ok);color:#c9ffe0}.btns button.stop{background:#3a1416;border-color:var(--bad);color:#ffd0d0}.btns button.pz{background:#2c2410;border-color:var(--warn);color:#ffe2b0}.btns button:disabled{opacity:.35}
+.btns button small{display:block;font-size:12px;font-weight:600;opacity:.75;margin-top:3px}.cd{display:none;text-align:center}.cd .t{font-size:68px;font-weight:800;line-height:1;font-variant-numeric:tabular-nums;margin:4px 0}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:12px;overflow:hidden}.seg button{background:#11151b;color:var(--mut);border:0;padding:10px 14px;font-size:15px;font-weight:600}.seg button.on{background:var(--acc);color:#04121c}
+.ctl{display:flex;flex-wrap:wrap;gap:14px 22px;align-items:center}.ctl label{font-size:13px;color:var(--mut);display:block;margin-bottom:5px}
+.pt{margin-top:2px}.pt th,.pt td{padding:7px 4px}.pt td.num,.pt th.num{text-align:center}.pt input{width:54px;padding:7px 4px;text-align:center;background:#0b0e13;border:1px solid var(--acc);color:var(--tx);border-radius:8px;font-size:15px;font-weight:700}.pt tr.cu td{background:#11151b}
+.ctl input{width:84px;background:#11151b;border:1px solid var(--line);color:var(--tx);border-radius:10px;padding:9px;font-size:15px}
+</style></head><body><div class="wrap">
+<header><h1>🧺 Washer</h1><span class="pill"><span class="dot" id="dot"></span><span id="onl">connecting…</span></span>
+<nav><a href="#" id="nLive">Live</a><a href="#history" id="nHist">History</a></nav></header>
+<div id="app"></div></div>
+<script>
+const $=s=>document.querySelector(s);
+const fmt=s=>{if(s==null||isNaN(s))return'–';s=Math.max(0,Math.round(s));const h=Math.floor(s/3600),m=Math.floor(s%3600/60),x=s%60;return h?`${h}:${String(m).padStart(2,'0')}:${String(x).padStart(2,'0')}`:`${m}:${String(x).padStart(2,'0')}`};
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const STEPS=[['fill','FILL'],['wash','AGI'],['drain','DRAIN'],['spin','SPIN'],['fill (rinse)','FILL'],['rinse','AGI'],['drain','DRAIN'],['spin (between rinses)','SPIN'],['fill (rinse 2)','FILL'],['rinse 2','AGI'],['drain','DRAIN'],['final spin','SPIN']];
+const TKEY={1:'Wash time',3:'Spin time (between)',5:'Rinse time',7:'Spin time (between)',9:'Rinse time',11:'Final spin time'};
+const PRESET={'heavy duty':{'Wash time':840,'Spin time (between)':300,'Rinse time':360,'Final spin time':480},'normal':{'Wash time':420,'Spin time (between)':180,'Rinse time':420,'Final spin time':420}};
+const TEMPS=['Hot','Warm','Cold'],LOADS=['Small','Medium','Large'],PROG=['custom','rinse only','spin only','heavy duty','normal'],OUT=['running','completed','stopped','fault','interrupted (restart)'];
+const RL=[['Hot valve','Hot valve','--hot'],['Cold valve','Cold valve','--cold'],['Pump','Pump','--pump'],['Motor','Motor','--motor'],['Direction spin','Direction','--dir'],['Spray','Spray burst','--cold']];
+const S={},V={};let lastPing=0,hist=null,es;
+const num=n=>{const v=V[n];return typeof v=='number'?v:parseFloat(S[n])};
+const on=n=>S[n]=='ON';
+const med=a=>{a=a.filter(x=>x>0).sort((x,y)=>x-y);return a.length?a[Math.floor(a.length/2)]:null};
+const when=t=>{if(!t)return'time not set';if(t&0x80000000)return'uptime '+fmt(t&0x7fffffff);return new Date(t*1000).toLocaleString([], {weekday:'short',month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'})};
+const clock=t=>{if(!t)return'–';if(t&0x80000000)return'+'+fmt(t&0x7fffffff);return new Date(t*1000).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit',second:'2-digit'})};
+function post(path){return fetch(path,{method:'POST'}).then(r=>{if(!r.ok)alert('Failed: '+r.status)})}
+const enc=encodeURIComponent;
+const press=b=>post(`/button/${enc(b)}/press`),setSel=(n,o)=>post(`/select/${enc(n)}/set?option=${enc(o)}`),setNum=(n,v)=>post(`/number/${enc(n)}/set?value=${v}`),setSw=(n,b)=>post(`/switch/${enc(n)}/${b?'turn_on':'turn_off'}`);
+function connect(){es=new EventSource('/events');
+ es.addEventListener('ping',()=>{lastPing=Date.now()});
+ es.addEventListener('state',e=>{lastPing=Date.now();try{const d=JSON.parse(e.data);S[d.name]=d.state;V[d.name]=d.value}catch(x){}});
+ es.onerror=()=>{};}
+async function loadHist(){try{hist=await (await fetch('/washer/data.json',{cache:'no-store'})).json()}catch(e){}}
+
+/* ---- estimates from on-board history */
+/* fills: same water + knob if 3+ fills, else same water, else any (last 7). drains: first drain vs rinse drains */
+function estFill(idx){const t=idx==0?S['Wash temperature']:S['Rinse temperature'],ti=TEMPS.indexOf(t),li=LOADS.indexOf(S['Load size']);if(!hist)return 180;
+ const pick=(f,n)=>{const a=hist.washes.flatMap(w=>[[w.fill[0],w.wt],[w.fill[1],w.rt],[w.fill[2],w.rt]].filter(([s,tt])=>s>0&&f(w,tt)).map(x=>x[0])).slice(0,7);return a.length>=n?med(a):null};
+ return pick((w,tt)=>tt==ti&&w.load==li,3)||pick((w,tt)=>tt==ti,1)||pick(()=>true,1)||180}
+function estDrain(i){if(!hist)return 60;const full=w=>w.prog!=2;const pick=(f,pos)=>med(hist.washes.filter(f).flatMap(w=>pos.map(j=>w.st[j])).filter(x=>x>0).slice(0,7));return pick(full,i==2?[2]:[6,10])||pick(full,[2,6,10])||60}
+function target(i,p){const k=STEPS[i][1];if(k=='FILL')return estFill(i);if(k=='DRAIN')return estDrain(i);const pp=PRESET[p!==undefined?p:(/^(cycle|paused)/.test(S['Phase']||'')?S['Program']:'')];return pp?pp[TKEY[i]]:num(TKEY[i])}
+function total(p){const first=p=='rinse only'?4:p=='spin only'?10:0,dbl=on('Double rinse');let t=0;for(let i=first;i<12;i++){if(i>=7&&i<=10&&!dbl&&!(p=='spin only'&&i==10))continue;t+=target(i,p)||0}return t}
+let ssV=null,ssAt=0,cdFrozen=null;
+
+/* ---- live */
+function liveShell(){$('#app').innerHTML=`<div class="fault" id="fault"></div><div class="lidw" id="lidW">Lid open: the motor is held until the lid is shut.</div>
+<div class="card cd" id="cd"><div class="sub" id="cdLbl">Time left</div><div class="t" id="cdT">–</div><div class="sub" id="cdSub"></div></div>
+<div class="card"><div class="btns" id="btns"></div></div>
+<div class="grid g2"><div class="card"><h2>Now</h2><div class="big" id="stName">–</div><div class="sub" id="stSub"></div><div class="bar"><i id="stBar" style="width:0"></i></div>
+<div class="row"><span>Running <b id="stEl">–</b></span><span>Left <b id="stLeft">–</b></span></div><div class="row" style="margin-top:6px"><span>Next: <b id="stNext">–</b></span><span>Wash left <b id="wLeft">–</b></span></div></div>
+<div class="card"><h2>Water</h2><div class="lvl"><div class="tank"><i id="tank"></i></div><div><div class="big" style="font-size:24px" id="lvTxt">–</div><div class="sub" id="lvSub"></div><div class="sub" style="margin-top:6px">Lid <b id="lidTxt">–</b></div></div></div>
+<div id="fillBox" style="display:none"><div class="bar"><i id="fillBar" style="background:var(--cold)"></i></div><div class="row"><span>Fill timer <b id="fillEl">–</b></span><span>Limit <b id="fillLim">–</b></span></div></div></div></div>
+<div class="card"><h2>Relays</h2><div class="relays" id="relays">${RL.map(([k,n,c],i)=>`<div class="rl" id="r${i}" style="--c:var(${c})"><div class="ic"></div><div class="n">${n}</div><div class="v">OFF</div></div>`).join('')}</div></div>
+<div class="card" id="tlCard"><h2>This wash</h2><div class="tl" id="tl"></div><div class="row" style="margin-top:10px"><span id="tlInfo"></span></div></div>
+<div class="card"><h2>Programs (minutes)</h2><table class="pt"><tr><th>Program</th><th class=num>Wash</th><th class=num>Spin between</th><th class=num>Rinse</th><th class=num>Final spin</th><th class=num>Takes</th></tr>
+<tr><td><b>Normal wash</b></td><td class=num>${PRESET['normal']['Wash time']/60}</td><td class=num>${PRESET['normal']['Spin time (between)']/60}</td><td class=num>${PRESET['normal']['Rinse time']/60}</td><td class=num>${PRESET['normal']['Final spin time']/60}</td><td class=num id=ptN>–</td></tr><tr><td><b>Heavy duty</b></td><td class=num>${PRESET['heavy duty']['Wash time']/60}</td><td class=num>${PRESET['heavy duty']['Spin time (between)']/60}</td><td class=num>${PRESET['heavy duty']['Rinse time']/60}</td><td class=num>${PRESET['heavy duty']['Final spin time']/60}</td><td class=num id=ptH>–</td></tr>
+<tr class="cu"><td><b>Custom wash</b><div class="sub">set your own</div></td><td class=num><input id="cWash" type="number" step="0.5" inputmode="decimal"></td><td class=num><input id="cMid" type="number" step="0.5" inputmode="decimal"></td><td class=num><input id="cRinse" type="number" step="0.5" inputmode="decimal"></td><td class=num><input id="cFinal" type="number" step="0.5" inputmode="decimal"></td><td class=num id=ptC>–</td></tr>
+<tr><td><b>Rinse only</b></td><td class=num>–</td><td class=num>–</td><td class="num sub">custom</td><td class="num sub">custom</td><td class=num id=ptR>–</td></tr>
+<tr><td><b>Spin / empty</b></td><td class=num>–</td><td class=num>–</td><td class=num>–</td><td class="num sub">custom</td><td class=num id=ptS>–</td></tr></table>
+<p class="sub" style="margin:10px 0 0">Normal wash and Heavy duty times are fixed. Custom wash uses the times you type in its row; Rinse only and Spin / empty borrow its rinse and final-spin times. A change takes effect from the next step. "Takes" adds the fills and drains, estimated from your past washes.</p></div>
+<div class="card"><h2>Settings <span class="sub" style="text-transform:none;letter-spacing:0">· every program</span></h2><div class="ctl">
+ <div><label>Wash water</label><div class="seg" id="tW"></div></div><div><label>Rinse water</label><div class="seg" id="tR"></div></div><div><label>Spray water</label><div class="seg" id="tS"></div></div>
+ <div><label>Double rinse</label><div class="seg" id="cDouble"></div></div>
+ <div><label>Load size knob (set it to match the washer)</label><div class="seg" id="ld"></div></div>
+ <div><label>Spray rinse (first spin)</label><div class="seg" id="spOn"></div></div><div><label>Burst (s)</label><input id="spLen" type="number" inputmode="numeric"></div><div><label>Every (s)</label><input id="spEvery" type="number" inputmode="numeric"></div></div></div>
+<div class="card"><h2>Board</h2><table id="board"></table></div>
+<div class="card"><h2>Recent events (board memory)</h2><div class="ev"><table id="ev"></table></div></div>`}
+function seg(id,opts,cur,cb){const e=$('#'+id);const key=opts.join()+'|'+cur;if(e.dataset.k==key)return;e.dataset.k=key;e.innerHTML=opts.map(o=>`<button class="${o==cur?'on':''}">${o}</button>`).join('');[...e.children].forEach((b,i)=>b.onclick=()=>cb(opts[i]))}
+function inp(id,v,cb){const e=$('#'+id);if(document.activeElement!==e)e.value=v==null||isNaN(v)?'':v;e.onchange=()=>cb(parseFloat(e.value))}
+function render(){
+ const online=Date.now()-lastPing<30000;$('#dot').className='dot'+(online?' on':'');$('#onl').textContent=online?'board online':'connecting…';
+ if(!$('#stName'))return;
+ const ph=S['Phase']||'',fault=S['Fault']||'',step=num('Cycle step'),stepS=num('Step seconds'),motS=num('Step motor seconds'),prog=S['Program']||'normal';
+ const f=$('#fault');if(fault&&fault!='None'){f.style.display='block';f.textContent='⚠ FAULT: '+fault}else f.style.display='none';
+ const run=ph.startsWith('cycle'),pz=ph.startsWith('paused'),man=ph.startsWith('manual'),busy=run||pz||man;
+ const B=[['Start normal wash','▶ Normal wash','go',!busy,'Start a normal wash (7 min wash, 3 min spin, 7 min rinse, 7 min final spin)?'],['Start heavy duty','Heavy duty','go',!busy,'Start a heavy-duty wash (14 min wash, 5 min spin, 6 min rinse, 8 min final spin)?'],['Start normal cycle','Custom wash','go',!busy,`Start a custom wash (${num('Wash time')/60} min wash, ${num('Spin time (between)')/60} min spin, ${num('Rinse time')/60} min rinse, ${num('Final spin time')/60} min final spin)?`],['Start rinse only','Rinse only','go',!busy,'Start rinse only?'],['Start spin only','Spin / empty','go',!busy,'Empty the tub: drain, then final spin?'],
+  pz?['Resume','▶ Resume','go',true]:['Pause','⏸ Pause','pz',run],['Stop','■ Stop','stop',busy||!!(fault&&fault!='None'),'Stop and turn everything off?']];
+ const EP={'Start normal wash':'normal','Start heavy duty':'heavy duty','Start normal cycle':'custom','Start rinse only':'rinse only','Start spin only':'spin only'};
+ if(hist)B.forEach(b=>{if(!EP[b[0]])return;const m=Math.round(total(EP[b[0]])/60);b[1]+=`<small>about ${m} min</small>`;if(b[4])b[4]=b[4].replace(/\?$/,` — about ${m} min?`)});
+ const bk=B.map(b=>b[0]+b[3]+b[1]).join(),be=$('#btns');if(be.dataset.k!=bk){be.dataset.k=bk;be.innerHTML=B.map(b=>`<button class="${b[2]}" ${b[3]?'':'disabled'}>${b[1]}</button>`).join('');[...be.children].forEach((x,i)=>x.onclick=()=>{const b=B[i];if(b[4]&&!confirm(b[4]))return;press(b[0])})}
+ const inProg=(run||pz)&&step>=0;
+ if(inProg||man){const k=man?(ph.includes('fill')?'FILL':ph.includes('drain')?'DRAIN':ph.includes('spin')?'SPIN':'AGI'):STEPS[step][1];
+  const tgt=man?null:target(step),el=(k=='AGI'||k=='SPIN')?motS:stepS;$('#stName').textContent=ph.replace(/^(cycle|manual|paused): /,'');
+  $('#stSub').textContent=(pz?'PAUSED · ':'')+(man?'manual':prog);$('#stEl').textContent=fmt(stepS);$('#stLeft').textContent=tgt?fmt(tgt-el):'–';$('#stBar').style.width=tgt?Math.min(100,el/tgt*100)+'%':'0'}
+ else{$('#stName').textContent=ph||'–';$('#stSub').textContent=ph=='done'?'last wash finished':'nothing running';$('#stEl').textContent=$('#stLeft').textContent='–';$('#stBar').style.width='0'}
+ RL.forEach(([k],i)=>{const o=on(k),e=$('#r'+i);e.classList.toggle('on',o);e.querySelector('.v').textContent=k=='Direction spin'?(o?'SPIN':'agitate'):(o?'ON':'OFF')});
+ const full=on('Tub full'),below=on('Level below full');$('#lvTxt').textContent=full?'Full':below?'Below full':'Between';$('#tank').style.height=full?'88%':below?'22%':'55%';
+ $('#lvSub').textContent=`switch: full ${S['Tub full']||'?'} · not-full ${S['Level below full']||'?'}`;
+ const lidS=S['Lid closed'],lidOpen=lidS=='OFF';$('#lidTxt').textContent=lidS==null?'?':lidOpen?'OPEN':'shut';$('#lidTxt').style.color=lidOpen?'var(--warn)':'';$('#lidW').style.display=lidOpen&&(run||man)?'block':'none';
+ const filling=(inProg&&STEPS[step][1]=='FILL')||(man&&ph.includes('fill'));
+ if(filling){const t=man?ph.split(' ').pop():(step==0?S['Wash temperature']:S['Rinse temperature']);const lim=num('Fill limit '+String(t).toLowerCase());$('#fillBox').style.display='block';
+  $('#fillEl').textContent=fmt(stepS);$('#fillLim').textContent=fmt(lim)+' ('+t+')';const p=stepS/lim*100;$('#fillBar').style.width=Math.min(100,p)+'%';$('#fillBar').style.background=p>80?'var(--bad)':'var(--cold)'}else $('#fillBox').style.display='none';
+ if(stepS!==ssV){ssV=stepS;ssAt=Date.now()}const tk=run?Math.min(6,(Date.now()-ssAt)/1000):0;
+ if(inProg){const first=prog=='rinse only'?4:prog=='spin only'?10:0,dbl=on('Double rinse');let left=0,steps=[];
+  for(let i=first;i<12;i++){if(i>=7&&i<=10&&!dbl&&!(prog=='spin only'&&i==10))continue;const st=i<step?'done':i==step?'current':'next';const t=target(i);
+   if(st=='current')left+=Math.max(0,(t||0)-((STEPS[i][1]=='AGI'||STEPS[i][1]=='SPIN')?motS:stepS));if(st=='next')left+=t||0;steps.push([i,st,t])}
+  $('#tlCard').style.display='block';$('#tl').innerHTML=steps.map(([i,st,t])=>{const el=(STEPS[i][1]=='AGI'||STEPS[i][1]=='SPIN')?motS:stepS;const p=st=='current'&&t?Math.min(100,el/t*100):0;
+   return `<div class="s ${st}" style="--p:${p}%"><div class="b"></div><div class="l">${STEPS[i][0]}</div><div class="t">${st=='current'?fmt(stepS):st=='next'?'~'+fmt(t):'✓'}</div></div>`}).join('');
+  const nx=steps.find(s=>s[1]=='next');$('#stNext').textContent=nx?STEPS[nx[0]][0]:'finish';left=Math.max(0,left-tk);$('#wLeft').textContent='~'+fmt(left);$('#tlInfo').textContent='Ends ~'+new Date(Date.now()+left*1000).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'});
+  if(!pz||cdFrozen==null)cdFrozen=left;const cl=pz?cdFrozen:left;$('#cd').style.display='block';$('#cdLbl').textContent=pz?'PAUSED · time left':'Time left';$('#cdT').textContent=fmt(cl);
+  $('#cdSub').textContent=prog+' · ends ~'+new Date(Date.now()+cl*1000).toLocaleTimeString([], {hour:'numeric',minute:'2-digit'})}
+ else{$('#tlCard').style.display='none';$('#cd').style.display='none';cdFrozen=null;$('#stNext').textContent=$('#wLeft').textContent='–'}
+ const m=(id,n)=>inp(id,num(n)/60,v=>{const s=Math.round(v*60/30)*30;if(s>0)setNum(n,s)});m('cWash','Wash time');m('cRinse','Rinse time');m('cMid','Spin time (between)');m('cFinal','Final spin time');
+ seg('cDouble',['On','Off'],on('Double rinse')?'On':'Off',v=>setSw('Double rinse',v=='On'));
+ if(hist)[['ptN','normal'],['ptH','heavy duty'],['ptC','custom'],['ptR','rinse only'],['ptS','spin only']].forEach(([id,p])=>$('#'+id).textContent='~'+Math.round(total(p)/60)+' min');
+ seg('tW',TEMPS,S['Wash temperature'],t=>setSel('Wash temperature',t));seg('tR',TEMPS,S['Rinse temperature'],t=>setSel('Rinse temperature',t));seg('tS',TEMPS,S['Spray temperature'],t=>setSel('Spray temperature',t));
+ seg('ld',LOADS,S['Load size'],l=>setSel('Load size',l));seg('spOn',['On','Off'],on('Spray rinse')?'On':'Off',v=>setSw('Spray rinse',v=='On'));
+ inp('spLen',num('Spray burst length'),v=>setNum('Spray burst length',Math.round(v)));inp('spEvery',num('Spray burst every'),v=>setNum('Spray burst every',Math.round(v)));
+ $('#board').innerHTML=[['Phase',ph],['Program',prog],['Fill limits',`warm ${fmt(num('Fill limit warm'))} · hot ${fmt(num('Fill limit hot'))} · cold ${fmt(num('Fill limit cold'))}`],['Wi-Fi',S['WiFi signal']],['Spray',`first at ${num('Spray first burst at')} s, none in last ${num('Spray quiet at end')} s`]].map(r=>`<tr><td>${r[0]}</td><td>${esc(r[1])}</td></tr>`).join('');
+ if(hist)$('#ev').innerHTML=hist.events.slice(0,60).map(e=>`<tr><td>${clock(e[0])}</td><td>${esc(e[1])}</td></tr>`).join('');}
+
+/* ---- history */
+function washTotal(w){return w.st.reduce((a,b)=>a+b,0)}
+function historyView(){if(!hist){$('#app').innerHTML='<p class=sub>loading…</p>';return}
+ const W=hist.washes;
+ const fills={};W.forEach(w=>[[0,'wash fill',w.wt],[1,'rinse fill',w.rt],[2,'rinse 2 fill',w.rt]].forEach(([k,n,t])=>{if(w.fill[k]){const key=n+'|'+TEMPS[t]+'|'+LOADS[w.load];(fills[key]=fills[key]||[]).push(w.fill[k])}}));
+ const stg={};W.filter(w=>w.out==1||w.out==2).forEach(w=>w.st.forEach((s,i)=>{if(s){const key=STEPS[i][0]+(i==2||i==6||i==10?' #'+(i==2?1:i==6?2:3):'')+'|'+LOADS[w.load];(stg[key]=stg[key]||[]).push(s)}}));
+ const avg=a=>a.reduce((x,y)=>x+y,0)/a.length;
+ $('#app').innerHTML=`<div class="card"><h2>Washes (on the board, last 40)</h2><div class="wl">${W.map((w,i)=>`<a href="#wash/${i}"><div class="r1"><b>${when(w.start)}</b><span class="out c${w.out}">${OUT[w.out]}</span></div>
+ <div class="r2">${PROG[w.prog]} · ${fmt(washTotal(w))}${w.pump?' · pump '+fmt(w.pump):''} · wash ${TEMPS[w.wt]} · rinse ${TEMPS[w.rt]} · knob ${LOADS[w.load]}${w.fill[0]?' · fill '+fmt(w.fill[0]):''}</div></a>`).join('')||'<p class=sub>No washes recorded on the board yet.</p>'}</div></div>
+ <div class="card"><h2>Typical fill times (to "full")</h2><table><tr><th>Fill</th><th>Water</th><th>Knob</th><th>n</th><th>Avg</th><th>Range</th></tr>${Object.entries(fills).map(([k,a])=>{const[n,t,l]=k.split('|');return`<tr><td>${n}</td><td>${t}</td><td>${l}</td><td>${a.length}</td><td class="num"><b>${fmt(avg(a))}</b></td><td class="num">${fmt(Math.min(...a))}–${fmt(Math.max(...a))}</td></tr>`}).join('')||'<tr><td colspan=6 class=sub>none yet</td></tr>'}</table></div>
+ <div class="card"><h2>Typical stage times</h2><table><tr><th>Stage</th><th>Knob</th><th>n</th><th>Avg</th><th>Range</th></tr>${Object.entries(stg).map(([k,a])=>{const[n,l]=k.split('|');return`<tr><td style="text-transform:capitalize">${n}</td><td>${l}</td><td>${a.length}</td><td class="num"><b>${fmt(avg(a))}</b></td><td class="num">${fmt(Math.min(...a))}–${fmt(Math.max(...a))}</td></tr>`}).join('')||'<tr><td colspan=5 class=sub>none yet</td></tr>'}</table><p class="sub">Times exclude pauses. The time-left estimate uses these (same water and knob first).</p></div>`}
+function washView(i){if(!hist){$('#app').innerHTML='<p class=sub>loading…</p>';return}const w=hist.washes[i];if(!w){location.hash='#history';return}
+ $('#app').innerHTML=`<p><a href="#history">← all washes</a></p><div class="card"><h2>Wash</h2><div class="big" style="font-size:26px">${when(w.start)}</div>
+ <div class="sub"><span class="out c${w.out}">${OUT[w.out]}</span> · ${PROG[w.prog]} · ${fmt(washTotal(w))} of stages${w.pause?' · paused '+fmt(w.pause):''}${w.pump?' · pump ran '+fmt(w.pump):''}${w.end&&w.start?' · ended '+clock(w.end):''}</div>
+ <div class="sub">wash ${TEMPS[w.wt]} · rinse ${TEMPS[w.rt]} · spray ${TEMPS[w.spt]} · knob ${LOADS[w.load]}</div></div>
+ <div class="card"><h2>Stages</h2><table><tr><th>Stage</th><th>Ran</th><th>Detail</th></tr>${w.st.map((s,k)=>s?`<tr><td style="text-transform:capitalize">${STEPS[k][0]}</td><td class="num"><b>${fmt(s)}</b></td><td class="sub">${k==0?'to full '+fmt(w.fill[0]):k==4?'to full '+fmt(w.fill[1]):k==8?'to full '+fmt(w.fill[2]):k==2?'switch reset '+fmt(w.reset[0]):k==6?'switch reset '+fmt(w.reset[1]):k==10?'switch reset '+fmt(w.reset[2]):''}</td></tr>`:'').join('')}</table></div>`}
+
+function route(){const h=location.hash;$('#nLive').className=h.startsWith('#history')||h.startsWith('#wash')?'':'on';$('#nHist').className=$('#nLive').className?'on':'';
+ if(h.startsWith('#wash/'))washView(+h.split('/')[1]);else if(h=='#history')historyView();else{liveShell();render()}}
+window.onhashchange=async()=>{await loadHist();route()};
+connect();loadHist().then(route);setInterval(render,1000);setInterval(()=>loadHist(),10000);
+</script></body></html>

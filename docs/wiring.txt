@@ -1,0 +1,40 @@
+GE WCXR1070T4WW timer replacement (replaces GE 175D2750G004 / Kingston M280) -- ESP32_Relay 4 -- plain-text wiring (same circuit as WIRING.md)
+Colours and timer-plug positions (R1-R24) as found on one WCXR1070T4WW: check against YOUR washer's
+wiring diagram and a meter.  UNPLUG THE WASHER before touching anything.
+
+MAINS  (cut every wire at the timer plug)
+ R2 red/black (120 V hot) --wire nut--[F1 15A]-- K4 COM -- RY1 COM -- RY2 COM -- RY3 COM   (chained, no hot bus)
+ ESP32 board L, N: EMPTY (no 120 V to the board)
+ R3 orange: fed the old timer's neutral through the lid switch -> cap alone
+ R13 orange/black: cap alone (can be live)
+ RY1 NO -- R5 gray  -> hot valve (temp knob stays on WARM)  GPIO32  active HIGH
+ RY2 NO -- R15 tan  -> cold valve                          GPIO33  active HIGH
+ RY3 NO -- R9 black -> drain pump                          GPIO25  active HIGH
+ K4 NO -- BLUE JOIN          K4 = 30 A module SLA-12VDC-SL-C, jumper L
+   K4 big screws top-bottom: NC, NO, COM.  small: IN, DC-, DC+
+ BLUE JOIN   = all 3 dark blue (R16, R21 + R24 or R12) + K4 NO + K5 CH1 NO + K5 CH2 NC
+ YELLOW: R18 -- CH1 NC, R19 -- CH2 NO, jumper CH1 NC -- CH2 NO (no block)
+ K5 CH1: COM = R17 red            NC = R18 yellow    NO = BLUE JOIN         GPIO17 -> IN1+IN2, active LOW
+ K5 CH2: COM = R20 violet/white   NC = BLUE JOIN     NO = R19 yellow
+   K5 off = agitate (red-yellow, violet/white-blue);  K5 on = spin (reverse)
+ LID SWITCH (washer's own): both 120 V wires OFF it and capped (a terminal with two wires: join those two)
+
+12 V DC WALL ADAPTER (>= 1 A, round tip cut off, + found with a meter)
+ adapter + -- board 7-30V -- K4 DC+          (two wires in the 7-30V screw)
+ adapter - --wire nut-- board GND, K4 DC-
+
+LOW VOLTAGE
+ board 5V terminal -- K5 JD-VCC (jumper removed)   board GND -- K5 GND    header 3V3 -- K5 VCC
+   (no 5 V on that screw? feed JD-VCC from a separate 5 V supply, its - tied to board GND)
+ K4 DC- -- RY4 COM             RY4 NO -- K4 IN (jumper L)
+ GPIO26 drives RY4 (active HIGH, off at boot) = motor.  Grounds shared; IN only sees RY4's contact.
+ GPIO17 -- K5 IN1 + IN2   (K5 pins L-R: GND IN1 IN2 IN3 IN4 VCC)
+ level switch, reusing harness wires:
+   R1 yellow/black (switch 7, common) -- programming header GND (1st)
+   R11 brown (switch 15) -- GPIO13 (internal pull-up)  LOW = not full
+   R23 violet (switch 16) -- GPIO4 (internal pull-up)   LOW = full
+ lid switch, two new thin wires (dry contact):
+   lead 1 -- GPIO27 (internal pull-up; 1k to 3V3 recommended)   LOW = lid shut, HIGH = open or broken wire
+   lead 2 -- programming header GND (2nd)
+ status LED GPIO23 (onboard)
+ programming header 5V TX RX GND GND IO0  <->  USB-serial: TXD->RX, RXD->TX, GND, 5V (bench only)

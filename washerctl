@@ -1,0 +1,130 @@
+#!/usr/bin/env python3
+"""washerctl - drive the washer ESP32 from any computer on your network, over its ESPHome web API.
+
+  washerctl status                 phase, level, lid, relays
+  washerctl start [hot|warm|cold]  custom wash: the cycle times set on the GUI (default: current temp)
+  washerctl normal                 normal wash: 7 min wash, 3 min spin, 7 min rinse, 7 min final spin
+  washerctl stop                   stop everything
+  washerctl heavy                  heavy duty: 14 min wash, 5 min spin, 6 min rinse, 8 min final spin
+  washerctl rinse                  rinse only (rinse fill, rinse, drain, final spin)
+  washerctl spin-only              empty the tub: drain, then final spin
+  washerctl pause | resume         pause / resume a running program (all relays off while paused)
+  washerctl manual <mode>          off | fill-hot | fill-warm | fill-cold | drain | agitate | spin
+  washerctl temp <hot|warm|cold>   set wash temperature
+  washerctl test <1-4>             click onboard relay RY1-RY4 for 2 s (idle only)
+  washerctl test relays            RY1..RY4 2 s each, 2 s apart, 6 s gap, repeated ~2 min, then all off
+  washerctl test dir               blue board CH1+CH2 on 3 s, then off (idle only, motor held off)
+  washerctl watch                  print status every 2 s
+  washerctl ota [--force]          rebuild firmware/washer.yaml and update over Wi-Fi (only when idle, all relays off)
+  washerctl logs                   live device log (over Wi-Fi)
+
+All safety interlocks run on the ESP32; this tool only makes requests.
+Host: $WASHER_HOST (default washer.local; use the board's IP if .local names don't resolve).
+Credentials: web_user / web_password from firmware/secrets.yaml.
+"""
+import base64, json, os, re, subprocess, sys, time, urllib.parse, urllib.request
+
+HERE = os.path.dirname(os.path.realpath(__file__))
+FW = os.path.join(HERE, "firmware")
+HOST = os.environ.get("WASHER_HOST", "washer.local")
+
+
+def secret(key):
+    with open(os.path.join(FW, "secrets.yaml")) as f:
+        for line in f:
+            m = re.match(rf'\s*{key}:\s*"?([^"\n]*)"?', line)
+            if m:
+                return m.group(1)
+    sys.exit(f"{key} missing from firmware/secrets.yaml")
+
+
+def call(method, path):
+    auth = base64.b64encode(f"{secret('web_user')}:{secret('web_password')}".encode()).decode()
+    req = urllib.request.Request(f"http://{HOST}{path}", method=method,
+                                 headers={"Authorization": "Basic " + auth}, data=b"" if method == "POST" else None)
+    with urllib.request.urlopen(req, timeout=5) as r:
+        body = r.read()
+    return json.loads(body) if body and method == "GET" else None
+
+
+def get(domain, name):
+    try:
+        return call("GET", f"/{domain}/{urllib.parse.quote(name)}")
+    except Exception as e:  # noqa: BLE001
+        return {"state": f"? ({e.__class__.__name__})"}
+
+
+def status():
+    rows = [("Phase", get("text_sensor", "Phase")),
+            ("Wash temperature", get("select", "Wash temperature")),
+            ("Manual", get("select", "Manual")),
+            ("Level below full", get("binary_sensor", "Level below full")),
+            ("Tub full", get("binary_sensor", "Tub full")),
+            ("Lid closed", get("binary_sensor", "Lid closed"))]
+    rows += [(n, get("binary_sensor", n)) for n in ("Hot valve", "Cold valve", "Pump", "Motor", "Direction spin")]
+    rows += [("Step seconds", get("sensor", "Step seconds")), ("Step motor seconds", get("sensor", "Step motor seconds"))]
+    for name, v in rows:
+        print(f"  {name:20} {v.get('state', v.get('value'))}")
+
+
+def press(name):
+    call("POST", f"/button/{urllib.parse.quote(name)}/press")
+
+
+def select(name, option):
+    call("POST", f"/select/{urllib.parse.quote(name)}/set?option={urllib.parse.quote(option)}")
+
+
+def main(a):
+    if not a or a[0] in ("-h", "--help", "help"):
+        print(__doc__); return
+    cmd = a[0]
+    if cmd == "status":
+        status()
+    elif cmd == "watch":
+        while True:
+            print(time.strftime("%H:%M:%S")); status(); time.sleep(2)
+    elif cmd == "start":
+        if len(a) > 1:
+            select("Wash temperature", a[1].capitalize())
+        press("Start normal cycle"); status()
+    elif cmd == "stop":
+        press("Stop"); status()
+    elif cmd in ("normal", "heavy", "rinse", "spin-only", "pause", "resume"):
+        press({"normal": "Start normal wash", "heavy": "Start heavy duty", "rinse": "Start rinse only", "spin-only": "Start spin only", "pause": "Pause", "resume": "Resume"}[cmd]); time.sleep(0.5); status()
+    elif cmd == "temp":
+        select("Wash temperature", a[1].capitalize()); status()
+    elif cmd == "manual":
+        opt = {"off": "Off", "fill-hot": "Fill hot", "fill-warm": "Fill warm", "fill-cold": "Fill cold",
+               "drain": "Drain", "agitate": "Agitate", "spin": "Spin"}[a[1]]
+        select("Manual", opt); status()
+    elif cmd == "test":
+        if a[1] == "relays":
+            t0 = time.time(); rnd = 0
+            print(f"start {time.strftime('%H:%M:%S')}", flush=True)
+            while time.time() - t0 < 120:
+                rnd += 1; base = t0 + (rnd - 1) * 20
+                print(f"round {rnd} {time.strftime('%H:%M:%S')}", flush=True)
+                for k in range(4):                      # RY(k+1) on at base+4k for 2 s
+                    time.sleep(max(0, base + 4 * k - time.time()))
+                    press(f"Test RY{k + 1}")
+            time.sleep(max(0, t0 + rnd * 20 - 6 - time.time()) + 0.5)
+            press("Stop"); print(f"done {time.strftime('%H:%M:%S')}"); status()
+        else:
+            press("Test direction" if a[1] == "dir" else f"Test RY{int(a[1])}"); time.sleep(0.5); status()
+    elif cmd == "ota":
+        if "--force" not in a:      # never update mid-wash: the board turns everything off and the wash is lost
+            ph = str(get("text_sensor", "Phase").get("state"))
+            busy = [n for n in ("Hot valve", "Cold valve", "Pump", "Motor") if get("binary_sensor", n).get("value") is not False]
+            if ph not in ("idle", "done") or busy:
+                sys.exit(f"refusing to update: phase '{ph}', not confirmed off: {', '.join(busy) or '-'}.\n"
+                         "Wait until the washer is idle. (If the board can't be reached at all, use: washerctl ota --force)")
+        sys.exit(subprocess.call(["esphome", "run", "washer.yaml", "--device", HOST, "--no-logs"], cwd=FW))
+    elif cmd == "logs":
+        sys.exit(subprocess.call(["esphome", "logs", "washer.yaml", "--device", HOST], cwd=FW))
+    else:
+        sys.exit(f"unknown command {cmd}\n{__doc__}")
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])

@@ -1,0 +1,18 @@
+# systemd user service for the optional recorder. Install:
+#   mkdir -p ~/.config/systemd/user && cp washmon.service ~/.config/systemd/user/
+#   (edit the paths / WASHER_HOST below if needed)
+#   systemctl --user daemon-reload && systemctl --user enable --now washmon
+#   loginctl enable-linger "$USER"      # keep it running when you are logged out
+[Unit]
+Description=Washer recorder + LAN web view (washmon)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Environment=WASHER_HOST=washer.local
+ExecStart=/usr/bin/python3 %h/washer-esp32/monitor/washmon.py
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=default.target

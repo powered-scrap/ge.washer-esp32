@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0e1116">
+<title>Washer</title>
+<style>
+:root{--bg:#0e1116;--card:#171b22;--line:#262c36;--tx:#e8ecf1;--mut:#8b95a5;--acc:#4cc2ff;--ok:#3ddc84;--warn:#ffb547;--bad:#ff5d5d;
+--hot:#ff6b4a;--cold:#4ca8ff;--pump:#b48cff;--motor:#ffd24a;--dir:#3ddcc4}
+*{box-sizing:border-box}html,body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+a{color:var(--acc);text-decoration:none}
+.wrap{max-width:980px;margin:0 auto;padding:14px 14px 40px}
+header{display:flex;align-items:center;gap:12px;margin-bottom:14px}
+header h1{font-size:20px;margin:0;font-weight:700;letter-spacing:.3px}
+nav{margin-left:auto;display:flex;gap:6px}
+nav a{padding:7px 12px;border-radius:999px;color:var(--mut);border:1px solid var(--line);font-size:14px}
+nav a.on{color:var(--tx);background:var(--card)}
+.pill{display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--mut)}
+.dot{width:10px;height:10px;border-radius:50%;background:var(--bad);box-shadow:0 0 0 3px #ff5d5d22}
+.dot.on{background:var(--ok);box-shadow:0 0 0 3px #3ddc8422}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;margin-bottom:12px}
+.card h2{font-size:13px;text-transform:uppercase;letter-spacing:1px;color:var(--mut);margin:0 0 10px;font-weight:600}
+.grid{display:grid;gap:12px}
+@media(min-width:760px){.g2{grid-template-columns:1.25fr 1fr}}
+.big{font-size:34px;font-weight:800;line-height:1.1;text-transform:capitalize}
+.sub{color:var(--mut);font-size:14px}
+.bar{height:10px;background:#0b0e13;border-radius:6px;overflow:hidden;margin:12px 0 6px;border:1px solid var(--line)}
+.bar>i{display:block;height:100%;background:var(--acc);border-radius:6px;transition:width .5s}
+.row{display:flex;justify-content:space-between;gap:10px;font-size:14px;color:var(--mut)}
+.row b{color:var(--tx);font-variant-numeric:tabular-nums}
+.relays{display:grid;grid-template-columns:repeat(6,1fr);gap:8px}
+.btns{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px}
+.btns button{padding:14px 10px;border-radius:14px;border:1px solid var(--line);background:#11151b;color:var(--tx);font-size:16px;font-weight:700}
+.btns button.go{background:#123d2a;border-color:var(--ok);color:#c9ffe0}.btns button.stop{background:#3a1416;border-color:var(--bad);color:#ffd0d0}
+.btns button.pz{background:#2c2410;border-color:var(--warn);color:#ffe2b0}.btns button:disabled{opacity:.35}
+.btns button small{display:block;font-size:12px;font-weight:600;opacity:.75;margin-top:3px}
+.cd{display:none;text-align:center}.cd .t{font-size:68px;font-weight:800;line-height:1;font-variant-numeric:tabular-nums;margin:4px 0}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.seg button{background:#11151b;color:var(--mut);border:0;padding:10px 14px;font-size:15px;font-weight:600}
+.seg button.on{background:var(--acc);color:#04121c}
+.ctl{display:flex;flex-wrap:wrap;gap:14px 22px;align-items:center}.ctl label{font-size:13px;color:var(--mut);display:block;margin-bottom:5px}
+.pt{margin-top:2px}.pt th,.pt td{padding:7px 4px}.pt td.num,.pt th.num{text-align:center}.pt input{width:54px;padding:7px 4px;text-align:center;background:#0b0e13;border:1px solid var(--acc);color:var(--tx);border-radius:8px;font-size:15px;font-weight:700}.pt tr.cu td{background:#11151b}
+.ctl input{width:84px;background:#11151b;border:1px solid var(--line);color:var(--tx);border-radius:10px;padding:9px;font-size:15px}
+@media(max-width:520px){.relays{grid-template-columns:repeat(3,1fr)}}
+.rl{border:1px solid var(--line);border-radius:12px;padding:10px 6px;text-align:center;background:#11151b;transition:all .25s}
+.rl .ic{width:14px;height:14px;border-radius:50%;margin:0 auto 6px;background:#2a313c}
+.rl .n{font-size:13px;color:var(--mut)}.rl .v{font-weight:800;font-size:15px;margin-top:2px;color:#5b6575}
+.rl.on{border-color:var(--c);background:color-mix(in srgb,var(--c) 14%,#11151b)}
+.rl.on .ic{background:var(--c);box-shadow:0 0 12px var(--c)}.rl.on .v{color:var(--c)}
+.tl{display:flex;gap:4px;margin-top:4px}
+.tl .s{flex:1;min-width:0}
+.tl .s .b{height:12px;border-radius:4px;background:#232a34}
+.tl .s.done .b{background:var(--ok)}.tl .s.current .b{background:linear-gradient(90deg,var(--acc) var(--p),#232a34 var(--p))}
+.tl .s .l{font-size:11px;color:var(--mut);margin-top:5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-transform:capitalize}
+.tl .s.current .l{color:var(--tx);font-weight:700}
+.tl .s .t{font-size:11px;color:#5b6575;font-variant-numeric:tabular-nums}
+.lvl{display:flex;gap:10px;align-items:center}
+.tank{width:46px;height:64px;border:2px solid #3a4352;border-radius:6px 6px 10px 10px;position:relative;overflow:hidden;flex:none}
+.tank i{position:absolute;left:0;right:0;bottom:0;background:linear-gradient(#4ca8ffcc,#2c6fd1);transition:height .6s}
+.lidw{background:#2c2410;border:1px solid var(--warn);color:#ffe2b0;border-radius:14px;padding:12px 14px;margin-bottom:12px;font-weight:700;display:none}
+.fault{background:#3a1416;border:1px solid var(--bad);color:#ffd0d0;border-radius:14px;padding:12px 14px;margin-bottom:12px;font-weight:700;display:none}
+.off{background:#2c2410;border-color:var(--warn);color:#ffe2b0}
+table{width:100%;border-collapse:collapse;font-size:14px}
+td,th{padding:7px 6px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+th{color:var(--mut);font-weight:600;font-size:12px;text-transform:uppercase;letter-spacing:.6px}
+td.num{font-variant-numeric:tabular-nums;white-space:nowrap}
+.ev{font-size:13px;max-height:420px;overflow:auto}
+.ev td:first-child{color:var(--mut);white-space:nowrap;font-variant-numeric:tabular-nums}
+.k{font-size:11px;padding:2px 7px;border-radius:999px;border:1px solid var(--line);color:var(--mut);white-space:nowrap}
+.k.relay{color:var(--motor)}.k.level{color:var(--cold)}.k.stage{color:var(--acc)}.k.fault{color:var(--bad)}.k.command{color:var(--pump)}.k.online{color:var(--ok)}.k.fill{color:var(--dir)}.k.spray{color:var(--cold)}.k.pump{color:var(--pump)}
+.out{font-weight:700}.out.completed{color:var(--ok)}.out.fault,.out.timeout{color:var(--bad)}.out.stopped{color:var(--warn)}
+.wl a{display:block;padding:12px 4px;border-bottom:1px solid var(--line);color:var(--tx)}
+.wl .r1{display:flex;justify-content:space-between;gap:8px}.wl .r2{color:var(--mut);font-size:13px;margin-top:3px}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
+.chips button{background:#11151b;color:var(--mut);border:1px solid var(--line);border-radius:999px;padding:6px 11px;font-size:13px}
+.chips button.on{color:var(--tx);border-color:var(--acc)}
+.muted{color:var(--mut)}
+</style></head>
+<body><div class="wrap">
+<header><h1>🧺 Washer</h1><span class="pill"><span class="dot" id="dot"></span><span id="onl">connecting…</span></span>
+<nav><a href="/" id="nLive">Live</a><a href="/history" id="nHist">History</a></nav></header>
+<div id="app"></div></div>
+<script>
+const $=s=>document.querySelector(s);
+const fmt=s=>{if(s==null||isNaN(s))return'–';s=Math.max(0,Math.round(s));const h=Math.floor(s/3600),m=Math.floor(s%3600/60),x=s%60;return h?`${h}:${String(m).padStart(2,'0')}:${String(x).padStart(2,'0')}`:`${m}:${String(x).padStart(2,'0')}`};
+const clock=t=>t?new Date(t*1000).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit',second:'2-digit'}):'–';
+const day=t=>t?new Date(t*1000).toLocaleString([], {weekday:'short',month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'}):'–';
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const RL=[['hot','Hot valve','--hot'],['cold','Cold valve','--cold'],['pump','Pump','--pump'],['motor','Motor','--motor'],['dir','Direction','--dir'],['spray','Spray burst','--cold']];
+async function P(u,b){const r=await fetch(u,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)});if(!r.ok)alert('Failed: '+await r.text())}
+const KIND={FILL:'Filling',AGI:'Agitating',DRAIN:'Draining',SPIN:'Spinning'};
+const outc=o=>(o||'running').split(':')[0].split(' ')[0];
+async function J(u){const r=await fetch(u,{cache:'no-store'});if(!r.ok)throw new Error(r.status);return r.json()}
+function evRows(ev){return ev.map(e=>`<tr><td>${clock(e.ts)}</td><td><span class="k ${e.kind}">${e.kind}</span></td><td>${esc(e.what)}</td><td>${esc(e.value)}</td></tr>`).join('')}
+
+/* ---------------- live */
+const PRESET={'normal':{wash:420,mid:180,rinse:420,final:420},'heavy duty':{wash:840,mid:300,rinse:360,final:480}};   // fixed in firmware/washer.yaml (normal_* / heavy_*)
+function liveShell(){$('#app').innerHTML=`
+<div class="fault" id="fault"></div>
+<div class="lidw" id="lidW">Lid open: the motor is held until the lid is shut.</div>
+<div class="card cd" id="cd"><div class="sub" id="cdLbl">Time left</div><div class="t" id="cdT">–</div><div class="sub" id="cdSub"></div></div>
+<div class="card"><div class="btns" id="btns"></div></div>
+<div class="grid g2">
+ <div class="card"><h2>Now</h2><div class="big" id="stName">–</div><div class="sub" id="stSub"></div>
+  <div class="bar"><i id="stBar" style="width:0"></i></div>
+  <div class="row"><span>Running <b id="stEl">–</b></span><span>Left <b id="stLeft">–</b></span></div>
+  <div class="row" style="margin-top:6px"><span>Next: <b id="stNext">–</b></span><span>Wash left <b id="wLeft">–</b></span></div></div>
+ <div class="card"><h2>Water</h2><div class="lvl"><div class="tank"><i id="tank" style="height:0"></i></div>
+  <div><div class="big" style="font-size:24px" id="lvTxt">–</div><div class="sub" id="lvSub"></div><div class="sub" style="margin-top:6px">Lid <b id="lidTxt">–</b></div></div></div>
+  <div id="fillBox" style="display:none"><div class="bar"><i id="fillBar" style="width:0;background:var(--cold)"></i></div>
+  <div class="row"><span>Fill timer <b id="fillEl">–</b></span><span>Limit <b id="fillLim">–</b></span></div></div></div>
+</div>
+<div class="card"><h2>Relays</h2><div class="relays" id="relays"></div></div>
+<div class="card"><h2>Programs (minutes)</h2><table class="pt"><tr><th>Program</th><th class=num>Wash</th><th class=num>Spin between</th><th class=num>Rinse</th><th class=num>Final spin</th><th class=num>Takes</th></tr>
+<tr><td><b>Normal wash</b></td><td class=num>${PRESET['normal']['wash']/60}</td><td class=num>${PRESET['normal']['mid']/60}</td><td class=num>${PRESET['normal']['rinse']/60}</td><td class=num>${PRESET['normal']['final']/60}</td><td class=num id=ptN>–</td></tr><tr><td><b>Heavy duty</b></td><td class=num>${PRESET['heavy duty']['wash']/60}</td><td class=num>${PRESET['heavy duty']['mid']/60}</td><td class=num>${PRESET['heavy duty']['rinse']/60}</td><td class=num>${PRESET['heavy duty']['final']/60}</td><td class=num id=ptH>–</td></tr>
+<tr class="cu"><td><b>Custom wash</b><div class="sub">set your own</div></td><td class=num><input id="cWash" type="number" min="1" max="30" step="0.5" inputmode="decimal"></td><td class=num><input id="cMid" type="number" min="0.5" max="10" step="0.5" inputmode="decimal"></td><td class=num><input id="cRinse" type="number" min="0.5" max="15" step="0.5" inputmode="decimal"></td><td class=num><input id="cFinal" type="number" min="1" max="20" step="0.5" inputmode="decimal"></td><td class=num id=ptC>–</td></tr>
+<tr><td><b>Rinse only</b></td><td class=num>–</td><td class=num>–</td><td class="num sub">custom</td><td class="num sub">custom</td><td class=num id=ptR>–</td></tr>
+<tr><td><b>Spin / empty</b></td><td class=num>–</td><td class=num>–</td><td class=num>–</td><td class="num sub">custom</td><td class=num id=ptS>–</td></tr></table>
+<p class="sub" style="margin:10px 0 0">Normal wash and Heavy duty times are fixed. Custom wash uses the times you type in its row; Rinse only and Spin / empty borrow its rinse and final-spin times. A change takes effect from the next step. "Takes" adds the fills and drains, estimated from your past washes.</p></div>
+<div class="card"><h2>Settings <span class="sub" style="text-transform:none;letter-spacing:0">· every program</span></h2><div class="ctl">
+ <div><label>Wash water</label><div class="seg" id="temp"></div></div>
+ <div><label>Rinse water</label><div class="seg" id="rtemp"></div></div>
+ <div><label>Spray water</label><div class="seg" id="stemp"></div></div>
+ <div><label>Double rinse</label><div class="seg" id="cDouble"></div></div>
+ <div><label>Load size knob (set it to match the washer)</label><div class="seg" id="load"></div></div>
+ <div><label>Spray rinse (first spin)</label><div class="seg" id="spOn"></div></div>
+ <div><label>Burst (s)</label><input id="spLen" type="number" min="1" max="30" inputmode="numeric"></div>
+ <div><label>Every (s)</label><input id="spEvery" type="number" min="10" max="300" inputmode="numeric"></div>
+ <div><label>&nbsp;</label><span class="sub" id="spInfo"></span></div></div></div>
+<div class="card" id="tlCard"><h2>This wash</h2><div class="tl" id="tl"></div><div class="row" style="margin-top:10px"><span id="tlStart"></span><span id="tlLeft"></span></div></div>
+<div class="grid g2">
+ <div class="card"><h2>Recent fills</h2><table id="fills"></table></div>
+ <div class="card"><h2>Board</h2><table id="board"></table></div></div>
+<div class="card"><h2>Live log</h2><div class="ev"><table id="ev"></table></div></div>`;
+ $('#relays').innerHTML=RL.map(([k,n,c])=>`<div class="rl" id="r_${k}" style="--c:var(${c})"><div class="ic"></div><div class="n">${n}</div><div class="v">OFF</div></div>`).join('');}
+function renderLive(d){
+ $('#dot').className='dot'+(d.online?' on':'');$('#onl').textContent=d.online?'board online':'board OFFLINE since '+clock(d.since);
+ const f=$('#fault');
+ if(d.fault||!d.online){f.style.display='block';f.className='fault'+(d.fault?'':' off');f.textContent=d.fault?'⚠ FAULT: '+d.fault:'Board offline since '+clock(d.since)+' — showing last known state'}else f.style.display='none';
+ const s=d.stage;
+ if(s){const nm=s.idx>=0?s.name:s.name;$('#stName').textContent=nm;$('#stSub').textContent=((d.phase||'').startsWith('paused')?'PAUSED':(KIND[s.kind]||''))+(d.wash_id?' · '+(d.program||'program'):' · manual');
+  const tgt=s.target, el=s.kind=='AGI'||s.kind=='SPIN'?(s.motor_s??s.elapsed):s.elapsed;
+  $('#stEl').textContent=fmt(s.elapsed);$('#stLeft').textContent=tgt?fmt(tgt-el):'–';$('#stBar').style.width=tgt?Math.min(100,el/tgt*100)+'%':'0';}
+ else{$('#stName').textContent=(d.phase||'–');$('#stSub').textContent=d.phase=='done'?'last wash finished':'nothing running';$('#stEl').textContent='–';$('#stLeft').textContent='–';$('#stBar').style.width='0'}
+ for(const [k] of RL){const on=d.relays[k]=='ON';const e=$('#r_'+k);e.classList.toggle('on',on);e.querySelector('.v').textContent=k=='dir'?(on?'SPIN':'agitate'):(on?'ON':'OFF')}
+ if(d.fill)$('#fillLim').textContent=fmt(d.fill.limit)+(d.fill.temp?' ('+d.fill.temp+')':'');
+ const full=d.level.full=='ON',below=d.level.below=='ON';
+ $('#lvTxt').textContent=full?'Full':below?'Below full':'Between';$('#tank').style.height=full?'88%':below?'22%':'55%';
+ $('#lvSub').textContent=`switch: full ${d.level.full||'?'} · not-full ${d.level.below||'?'}`;
+ {const ph=d.phase||'',lidOpen=d.level.lid=='OFF';$('#lidTxt').textContent=d.level.lid==null?'?':lidOpen?'OPEN':'shut';$('#lidTxt').style.color=lidOpen?'var(--warn)':'';
+  $('#lidW').style.display=lidOpen&&(ph.startsWith('cycle')||ph.startsWith('manual'))?'block':'none'}
+ if(d.fill){$('#fillBox').style.display='block';$('#fillEl').textContent=fmt(d.fill.elapsed);$('#fillLim').textContent=fmt(d.fill.limit);
+  const p=d.fill.elapsed/d.fill.limit*100;$('#fillBar').style.width=Math.min(100,p)+'%';$('#fillBar').style.background=p>80?'var(--bad)':'var(--cold)'}else $('#fillBox').style.display='none';
+ const tl=d.timeline;
+ if(tl){$('#tlCard').style.display='block';
+  $('#tl').innerHTML=tl.steps.map(t=>{const p=t.state=='current'&&t.secs?Math.min(100,t.elapsed/t.secs*100):0;
+   return `<div class="s ${t.state}" style="--p:${p}%"><div class="b"></div><div class="l">${esc(t.name)}</div><div class="t">${t.state=='done'?fmt(t.secs):t.state=='current'?fmt(t.elapsed):'~'+fmt(t.secs)}</div></div>`}).join('');
+  const nx=tl.steps.find(t=>t.state=='next');$('#stNext').textContent=nx?nx.name:'finish';$('#wLeft').textContent='~'+fmt(tl.left);
+  $('#tlStart').textContent='Started '+clock(tl.start);$('#tlLeft').textContent='Ends ~'+clock(d.now+tl.left);
+  const pz=(d.phase||'').startsWith('paused');if(!pz||cdFrozen==null)cdFrozen=tl.left;const cl=pz?cdFrozen:tl.left;$('#cd').style.display='block';$('#cdLbl').textContent=pz?'PAUSED · time left':'Time left';$('#cdT').textContent=fmt(cl);
+  $('#cdSub').textContent=(d.program||'wash')+' · ends ~'+new Date((Date.now()/1000+cl)*1000).toLocaleTimeString([], {hour:'numeric',minute:'2-digit'});}
+ else{$('#tlCard').style.display='none';$('#cd').style.display='none';cdFrozen=null;$('#stNext').textContent='–';$('#wLeft').textContent='–'}
+ $('#fills').innerHTML='<tr><th>When</th><th>Fill</th><th>Time</th><th></th></tr>'+(d.last_fills.map(x=>`<tr><td class="num">${clock(x.start)}</td><td>${esc(x.stage)}<div class="sub">${esc(x.temp||'')} · ${esc(x.load||'')}</div></td><td class="num">${fmt(x.secs)}</td><td><span class="out ${x.outcome=='full'?'completed':'stopped'}">${esc(x.outcome)}</span></td></tr>`).join('')||'<tr><td colspan=4 class=muted>none yet</td></tr>');
+ $('#board').innerHTML=`<tr><td>Status</td><td>${d.online?'online':'offline'} since ${clock(d.since)}</td></tr><tr><td>Phase</td><td>${esc(d.phase)}</td></tr><tr><td>Manual</td><td>${esc(d.manual)}</td></tr><tr><td>Water</td><td>wash ${esc(d.temp)} · rinse ${esc(d.rinse_temp)} · spray ${esc(d.spray_temp)}</td></tr><tr><td>Fill limits</td><td>warm ${fmt(parseFloat(d.limits.warm))} · hot ${fmt(parseFloat(d.limits.hot))} · cold ${fmt(parseFloat(d.limits.cold))}</td></tr><tr><td>Lid</td><td>${esc(d.level.lid=='ON'?'shut':d.level.lid=='OFF'?'open':'?')}</td></tr><tr><td>Wi-Fi</td><td>${esc(d.wifi)}</td></tr><tr><td>Uptime</td><td>${fmt(d.uptime)}</td></tr>`;
+ $('#ev').innerHTML=evRows(d.events);}
+function seg(id,opts,cur,cb){const e=$('#'+id);const key=opts.join()+'|'+cur;if(e.dataset.k==key)return;e.dataset.k=key;
+ e.innerHTML=opts.map(o=>`<button class="${o==cur?'on':''}">${o}</button>`).join('');[...e.children].forEach((b,i)=>b.onclick=()=>cb(opts[i]))}
+function num(id,v,cb){const e=$('#'+id);if(document.activeElement!==e)e.value=v==null?'':parseInt(v);e.onchange=()=>cb(parseInt(e.value))}
+function mins(id,secs,key){const e=$('#'+id);if(document.activeElement!==e)e.value=secs==null?'':+(secs/60).toFixed(1);
+ e.onchange=()=>{const v=Math.round(parseFloat(e.value)*60/30)*30;if(v>0)P('/api/cycle',{[key]:v})}}
+let cdFrozen=null;
+const estM=(d,p)=>{const e=d.estimates&&d.estimates[p];return e?Math.round(e/60):null};
+function renderBtns(d){
+ const ph=d.phase||'',run=ph.startsWith('cycle'),pz=ph.startsWith('paused'),man=ph.startsWith('manual'),busy=run||pz||man;
+ const EP={normal:'normal',heavy:'heavy duty',start:'custom',rinse:'rinse only',spin:'spin only'};
+ const B=[['normal','▶ Normal wash','go',!busy,'Start a normal wash (7 min wash, 3 min spin, 7 min rinse, 7 min final spin)?'],['heavy','Heavy duty','go',!busy,'Start a heavy-duty wash (14 min wash, 5 min spin, 6 min rinse, 8 min final spin)?'],['start','Custom wash','go',!busy,`Start a custom wash (${(d.cycle||{}).wash/60} min wash, ${(d.cycle||{}).mid/60} min spin, ${(d.cycle||{}).rinse/60} min rinse, ${(d.cycle||{}).final/60} min final spin)?`],['rinse','Rinse only','go',!busy,'Start rinse only (rinse fill, rinse, drain, final spin)?'],
+  ['spin','Spin / empty','go',!busy,'Empty the tub: drain, then final spin?'],
+  pz?['resume','▶ Resume','go',true,null]:['pause','⏸ Pause','pz',run,null],['stop','■ Stop','stop',busy||d.fault,'Stop and turn everything off?']];
+ B.forEach(b=>{const m=estM(d,EP[b[0]]);if(m){b[1]+=`<small>about ${m} min</small>`;if(b[4])b[4]=b[4].replace(/\?$/,` — about ${m} min?`)}});
+ const key=B.map(b=>b[0]+b[3]+b[1]).join();const e=$('#btns');if(e.dataset.k==key)return;e.dataset.k=key;
+ e.innerHTML=B.map(b=>`<button class="${b[2]}" ${b[3]?'':'disabled'}>${b[1]}</button>`).join('');
+ [...e.children].forEach((x,i)=>x.onclick=()=>{const b=B[i];if(b[4]&&!confirm(b[4]))return;P('/api/cmd',{cmd:b[0]})})}
+function renderCtl(d){
+ renderBtns(d);
+ const c=d.cycle||{};mins('cWash',c.wash,'wash');mins('cRinse',c.rinse,'rinse');mins('cMid',c.mid,'mid');mins('cFinal',c.final,'final');
+ seg('cDouble',['On','Off'],c.double=='ON'?'On':c.double=='OFF'?'Off':'?',v=>P('/api/cycle',{double:v=='On'}));
+ [['ptN','normal'],['ptH','heavy duty'],['ptC','custom'],['ptR','rinse only'],['ptS','spin only']].forEach(([id,p])=>{const m=estM(d,p);$('#'+id).textContent=m?'~'+m+' min':'–'});
+ seg('temp',d.temps,d.temp,t=>P('/api/temp',{which:'wash',temp:t}));
+ seg('rtemp',d.temps,d.rinse_temp,t=>P('/api/temp',{which:'rinse',temp:t}));
+ seg('stemp',d.temps,d.spray_temp,t=>P('/api/temp',{which:'spray',temp:t}));
+ seg('load',d.loads,d.load,l=>P('/api/load',{load:l}));
+ const sp=d.spray||{};seg('spOn',['On','Off'],sp.on=='ON'?'On':sp.on=='OFF'?'Off':'?',v=>P('/api/spray',{on:v=='On'}));
+ num('spLen',sp.len,v=>P('/api/spray',{len:v}));num('spEvery',sp.every,v=>P('/api/spray',{every:v}));
+ $('#spInfo').textContent=sp.first?`first at ${parseInt(sp.first)} s, none in last ${parseInt(sp.quiet)} s`:'';}
+let liveT;
+async function live(){liveShell();const tick=async()=>{try{const d=await J('/api/live');d.relays.spray=d.spray&&d.spray.active;renderLive(d);renderCtl(d)}catch(e){$('#dot').className='dot';$('#onl').textContent='recorder unreachable'}};await tick();liveT=setInterval(tick,1000)}
+
+/* ---------------- history */
+async function history(){
+ const [ws,fl,stt]=await Promise.all([J('/api/washes'),J('/api/fills'),J('/api/stats')]);
+ $('#app').innerHTML=`<div class="card"><h2>Washes</h2><div class="wl">${ws.map(w=>`<a href="/wash/${w.id}"><div class="r1"><b>${day(w.start)}</b><span class="out ${outc(w.outcome)}">${esc(w.outcome||'running')}</span></div>
+ <div class="r2">${w.end?fmt(w.end-w.start):'in progress'} · ${esc(w.source)}${w.temp?' · '+esc(w.temp):''}${w.load?' · knob '+esc(w.load):''}${w.fills.length?' · fills '+w.fills.map(f=>fmt(f.secs)).join(', '):''}</div></a>`).join('')||'<p class=muted>No washes recorded yet.</p>'}</div></div>
+ <div class="card"><h2>Typical fill times (to "full")</h2><table><tr><th>Fill</th><th>Water</th><th>Knob</th><th>n</th><th>Avg</th><th>Range</th></tr>
+ ${stt.fills.map(f=>`<tr><td>${esc(f.what)}</td><td>${esc(f.temp)}</td><td>${esc(f.load)}</td><td class="num">${f.n}</td><td class="num"><b>${fmt(f.avg)}</b></td><td class="num">${fmt(f.mn)}–${fmt(f.mx)}</td></tr>`).join('')||'<tr><td colspan=6 class=muted>none yet</td></tr>'}</table></div>
+ <div class="card"><h2>Typical stage times</h2><table><tr><th>Stage</th><th>Water · knob</th><th>n</th><th>Avg</th><th>Range</th><th>Est. off by</th></tr>
+ ${stt.stages.map(x=>`<tr><td style="text-transform:capitalize">${esc(x.name)}${x.reset!=null?`<div class="sub">switch reset ~${fmt(x.reset)}</div>`:''}${x.pump?`<div class="sub">pump ~${fmt(x.pump)}</div>`:''}</td><td>${esc(x.temp||'–')} · ${esc(x.load||'?')}</td><td class="num">${x.n}</td><td class="num"><b>${fmt(x.avg)}</b></td><td class="num">${fmt(x.mn)}–${fmt(x.mx)}</td><td class="num">${x.est_err!=null?'±'+fmt(x.est_err):'–'}</td></tr>`).join('')}</table>
+ <p class="sub">Times exclude pauses. "Est. off by" = average gap between the time-left estimate at the start of the stage and what it really took; the estimates come from these same averages for the same water and knob setting.</p></div>
+ <div class="card"><h2>Every fill</h2><table><tr><th>When</th><th>Fill</th><th>Time</th><th>Result</th></tr>${fl.map(f=>`<tr><td class="num">${day(f.start)}</td><td>${esc(f.stage)}<div class="sub">${esc(f.temp||'?')} · knob ${esc(f.load||'?')}</div></td><td class="num">${fmt(f.secs)}</td><td><span class="out ${f.outcome=='full'?'completed':'stopped'}">${esc(f.outcome)}</span></td></tr>`).join('')||'<tr><td colspan=4 class=muted>none</td></tr>'}</table></div>`;}
+async function wash(id){
+ const w=await J('/api/wash/'+id);
+ const kinds=['all','stage','relay','level','fill','pump','spray','command','fault','online','log'];
+ $('#app').innerHTML=`<p><a href="/history">← all washes</a></p>
+ <div class="card"><h2>Wash #${w.id}</h2><div class="big" style="font-size:26px">${day(w.start)}</div>
+ <div class="sub"><span class="out ${outc(w.outcome)}">${esc(w.outcome||'running')}</span> · ${w.end?fmt(w.end-w.start)+' total, ended '+clock(w.end):'in progress'}${w.pump_s?' · pump ran '+fmt(w.pump_s):''} · ${esc(w.source)}${w.note?' · '+esc(w.note):''}</div></div>
+ <div class="card"><h2>Stages</h2><table><tr><th>Stage</th><th>Start</th><th>Ran</th><th>Est.</th><th>Motor</th></tr>${w.stages.map(s=>`<tr><td style="text-transform:capitalize">${esc(s.name)}<div class="sub">${[s.temp,s.load&&('knob '+s.load),s.pause?('paused '+fmt(s.pause)):'',s.reset_s!=null?('switch reset '+fmt(s.reset_s)):'',s.pump_s?('pump '+fmt(s.pump_s)):''].filter(Boolean).map(esc).join(' · ')}</div></td><td class="num">${clock(s.start)}</td><td class="num"><b>${s.end?fmt(s.end-s.start-(s.pause||0)):'–'}</b></td><td class="num">${s.est!=null?fmt(s.est):''}</td><td class="num">${s.motor_s!=null?fmt(s.motor_s):''}</td></tr>`).join('')}</table></div>
+ <div class="card"><h2>Fills</h2><table><tr><th>Fill</th><th>Start</th><th>Time to full</th><th>Result</th></tr>${w.fills.map(f=>`<tr><td>${esc(f.stage)}<div class="sub">${esc(f.temp||'?')} · knob ${esc(f.load||'?')}</div></td><td class="num">${clock(f.start)}</td><td class="num"><b>${fmt(f.secs)}</b> (${Math.round(f.secs)} s)</td><td><span class="out ${f.outcome=='full'?'completed':'stopped'}">${esc(f.outcome)}</span></td></tr>`).join('')||'<tr><td colspan=4 class=muted>none</td></tr>'}</table></div>
+ <div class="card"><h2>Event log (${w.events.length})</h2><div class="chips">${kinds.map(k=>`<button data-k="${k}" class="${k=='all'?'on':''}">${k}</button>`).join('')}</div><div class="ev" style="max-height:none"><table id="wev"></table></div></div>`;
+ const show=k=>{$('#wev').innerHTML=evRows(k=='all'?w.events:w.events.filter(e=>e.kind==k));document.querySelectorAll('.chips button').forEach(b=>b.classList.toggle('on',b.dataset.k==k))};
+ document.querySelectorAll('.chips button').forEach(b=>b.onclick=()=>show(b.dataset.k));show('all');}
+
+/* status dot on every page */
+async function dotOnly(){try{const d=await J('/api/live');$('#dot').className='dot'+(d.online?' on':'');$('#onl').textContent=d.online?'board online':'board OFFLINE'}catch(e){}}
+const p=location.pathname;
+if(p.startsWith('/wash/')){$('#nHist').className='on';wash(p.split('/')[2]);dotOnly();setInterval(dotOnly,5000)}
+else if(p=='/history'){$('#nHist').className='on';history();dotOnly();setInterval(dotOnly,5000)}
+else{$('#nLive').className='on';live()}
+</script></body></html>

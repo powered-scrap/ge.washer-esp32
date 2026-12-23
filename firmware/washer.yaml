@@ -1,0 +1,551 @@
+# GE WCXR1070T4WW timer replacement -- ESP32_Relay 4 board (ESP32-WROOM-32E)
+# MIT licence, no warranty. Mains voltage, a motor and water: read ../README.md first.
+#
+# All safety rules live HERE, on the ESP32. The web pages, the recorder and washerctl only send
+# requests (start / pause / stop / settings); the board decides what the relays do.
+#
+# Before building: copy secrets.example.yaml to secrets.yaml and fill it in, and set your timezone below.
+# Build + first flash (board in download mode: hold IO0, tap EN, release):
+#   esphome run washer.yaml --device /dev/ttyUSB0
+# Later updates over Wi-Fi (OTA), only with the washer idle:
+#   esphome run washer.yaml --device washer.local
+
+substitutions:
+  timezone: UTC                # your timezone (tz database name, e.g. America/Chicago). Pages show times in the browser's own time zone
+  # ---- onboard relay GPIOs, per devices.esphome.io ESP32-Relay-x4 (checked on a real board: RY1..RY4 = 32, 33, 25, 26)
+  pin_hot: GPIO32     # RY1
+  pin_cold: GPIO33    # RY2
+  pin_pump: GPIO25    # RY3
+  pin_motor: GPIO26   # RY4: its contact pulls the 30 A board's IN to its DC- (jumper L). Active HIGH, off at boot
+  pin_dir: GPIO17     # K5  4-ch opto module IN1+IN2, active LOW
+  pin_not_full: GPIO13  # level switch 15 via R11 brown (common 7 via R1 = GND)  LOW = below full
+  pin_full: GPIO4       # level switch 16 via R23 violet  LOW = full. Also read raw as digitalRead(4) by the valve interlock: change both together
+  pin_lid: GPIO27       # the washer's lid switch (rewired as a dry contact) to GND  LOW = lid shut. Also read raw as digitalRead(27): change both together
+  # ---- default Custom-wash times (seconds of motor running; changeable on the web page)
+  wash_s: "480"        # ~8 min wash agitate (6 increments)
+  rinse_s: "180"       # rinse agitate
+  mid_spin_s: "120"    # intermediate spin
+  final_spin_s: "420"  # ~7 min final spin
+  normal_wash_s: "420"       # Normal wash program: 7 min wash
+  normal_mid_spin_s: "180"   # 3 min spin between
+  normal_rinse_s: "420"      # 7 min rinse
+  normal_final_spin_s: "420" # 7 min final spin
+  heavy_wash_s: "840"        # Heavy duty program: 14 min wash
+  heavy_mid_spin_s: "300"    # 5 min spin between
+  heavy_rinse_s: "360"       # 6 min rinse
+  heavy_final_spin_s: "480"  # 8 min final spin
+  drain_extra_s: "90"  # fault drain only (after a fill timeout): pump this long after "not full"
+  # Program drains end when BOTH: the switch has said "not full" for drain_after_reset_s, AND the drain has run
+  # (last fill time x drain_pct/100 + drain_margin_s). Measured on the prototype, cold, knob medium: fill 254 s,
+  # switch back to "not full" 19 s into the drain, tub dry at ~32 s. Warm fills with two valves (~2x flow),
+  # so its % is doubled to give the same water volume. The pump also keeps running through every spin.
+  drain_pct_cold: "13"
+  drain_pct_hot: "13"
+  drain_pct_warm: "26"
+  drain_margin_s: "15"
+  drain_after_reset_s: "20"
+  # ---- safety limits
+  fill_max_s: "600"    # fallback only; real fill limits are the "Fill limit hot/warm/cold" numbers below
+  drain_max_s: "300"   # "not full" must assert within this -> FAULT
+  manual_max_s: "600"  # manual modes switch themselves off after this
+  dir_delay_ms: "2000"   # K5 may change only >= 2 s after K4 off
+  spin_coast_ms: "20000" # ...and >= 20 s after a SPIN (basket coasting)
+
+esphome:
+  name: washer
+  friendly_name: Washer
+  includes: [washer_ui.h, washlog.h]   # on-board page at /washer + wash history (no other computer needed)
+  on_boot:
+    - priority: 800
+      then:
+        - lambda: 'id(phase) = 0;'
+    - priority: -100                    # after the web server is up
+      then:
+        - lambda: 'wl::setup();'
+
+esp32:
+  board: esp32dev
+  framework:
+    type: arduino
+
+time:
+  - platform: sntp
+    id: sntp_time
+    timezone: ${timezone}
+
+logger:
+  baud_rate: 115200
+
+wifi:
+  reboot_timeout: 0s     # a Wi-Fi outage must not reboot the board mid-wash
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+  ap:
+    ssid: "washer-setup"
+    password: !secret fallback_ap_password
+
+captive_portal:
+
+api:
+  reboot_timeout: 0s     # never reboot for "no API client" (the 15 min default would reboot it mid-wash)
+  encryption:
+    key: !secret api_key
+
+ota:
+  - platform: esphome
+    password: !secret ota_password
+    on_begin:
+      then:
+        - lambda: |-
+            // Never update with anything running.
+            id(hot_relay).turn_off(); id(cold_relay).turn_off();
+            id(pump_relay).turn_off(); id(motor_relay).turn_off();
+            id(phase) = 0;
+
+web_server:
+  port: 80
+  version: 3
+  auth:
+    type: basic   # washerctl and the recorder send Basic auth. Keep the board on your LAN (Basic is not encrypted)
+    username: !secret web_user
+    password: !secret web_password
+
+status_led:
+  pin:
+    number: GPIO23
+    inverted: true
+
+globals:
+  - {id: test_relay, type: int, restore_value: no, initial_value: '0'}  # relay test: 0 none, 1-3 = RY1-RY3
+  - {id: test_until, type: uint32_t, restore_value: no, initial_value: '0'}
+  - {id: phase, type: int, restore_value: no, initial_value: '0'}       # 0 idle,1 program,2 manual,3 done,4 fault
+  - {id: step, type: int, restore_value: no, initial_value: '0'}
+  - {id: step_start, type: uint32_t, restore_value: no, initial_value: '0'}
+  - {id: run_ms, type: uint32_t, restore_value: no, initial_value: '0'}  # motor-on time in this step
+  - {id: below_since, type: uint32_t, restore_value: no, initial_value: '0'}
+  - {id: open_since, type: uint32_t, restore_value: no, initial_value: '0'}
+  - {id: last_tick, type: uint32_t, restore_value: no, initial_value: '0'}
+  - {id: motor_off_at, type: uint32_t, restore_value: no, initial_value: '0'}
+  - {id: dir_changed_at, type: uint32_t, restore_value: no, initial_value: '0'}
+  - {id: last_run_spin, type: bool, restore_value: no, initial_value: 'false'}
+  - {id: req_start, type: bool, restore_value: no, initial_value: 'false'}
+  - {id: req_stop, type: bool, restore_value: no, initial_value: 'false'}
+  - {id: manual_mode, type: int, restore_value: no, initial_value: '0'}
+  - {id: fault_msg, type: std::string, restore_value: no, initial_value: '""'}
+  - {id: spraying, type: bool, restore_value: no, initial_value: 'false'}
+  - {id: learned, type: uint8_t, restore_value: yes, initial_value: '0'}   # bit per temp (1 hot 2 warm 4 cold): fill limit learned from a Large fill
+  - {id: preset, type: int, restore_value: no, initial_value: '0'}   # running program's times: 0 custom (GUI), 1 normal, 2 heavy duty
+  - {id: start_from, type: int, restore_value: no, initial_value: '0'}       # 0 normal, 4 rinse only, 10 spin/empty
+  - {id: program, type: std::string, restore_value: no, initial_value: '"custom"'}
+  - {id: req_pause, type: bool, restore_value: no, initial_value: 'false'}
+  - {id: req_resume, type: bool, restore_value: no, initial_value: 'false'}
+  - {id: paused_at, type: uint32_t, restore_value: no, initial_value: '0'}
+  - {id: last_fill_temp, type: int, restore_value: no, initial_value: '2'}   # 0 hot 1 warm 2 cold, of the last fill
+  - {id: last_fill_ms, type: uint32_t, restore_value: no, initial_value: '0'}  # how long the last fill took (sets the drain time)
+  - {id: fault_drain, type: bool, restore_value: no, initial_value: 'false'}   # fill timeout -> drain the tub
+  - {id: fd_start, type: uint32_t, restore_value: no, initial_value: '0'}
+  - {id: fd_below, type: uint32_t, restore_value: no, initial_value: '0'}
+
+# ---------------- raw relays: INTERNAL, only the logic below drives them
+switch:
+  - {platform: template, id: spray_on, name: "Spray rinse", optimistic: true, restore_mode: RESTORE_DEFAULT_ON}
+  - {platform: template, id: double_rinse, name: "Double rinse", optimistic: true, restore_mode: RESTORE_DEFAULT_OFF}
+  - {platform: gpio, id: hot_relay, pin: $pin_hot, internal: true, restore_mode: ALWAYS_OFF}
+  - {platform: gpio, id: cold_relay, pin: $pin_cold, internal: true, restore_mode: ALWAYS_OFF}
+  - {platform: gpio, id: pump_relay, pin: $pin_pump, internal: true, restore_mode: ALWAYS_OFF}
+  - {platform: gpio, id: motor_relay, pin: $pin_motor, internal: true, restore_mode: ALWAYS_OFF}
+  - platform: gpio
+    id: dir_relay            # ON = spin (NO contacts), OFF = agitate
+    pin: {number: $pin_dir, inverted: true}
+    internal: true
+    restore_mode: ALWAYS_OFF
+
+binary_sensor:
+  - platform: gpio
+    id: lvl_not_full
+    name: "Level below full"
+    pin: {number: $pin_not_full, mode: {input: true, pullup: true}, inverted: true}
+    filters: [delayed_on_off: 1s]
+  - platform: gpio
+    id: lvl_full
+    name: "Tub full"
+    pin: {number: $pin_full, mode: {input: true, pullup: true}, inverted: true}
+    filters: [delayed_on_off: 1s]
+  # The washer's own lid switch, taken off 120 V and wired as a dry contact: one lead to GPIO27, the
+  # other to GND. Lid shut = switch closed = pin pulled LOW = "Lid closed" ON. A broken or unplugged
+  # wire reads as OPEN, so the motor stays off (fails safe).
+  - platform: gpio
+    id: lid_closed
+    name: "Lid closed"
+    pin: {number: $pin_lid, mode: {input: true, pullup: true}, inverted: true}
+    filters: [delayed_on: 1s]         # shutting must hold 1 s; OPENING acts at once (no filter)
+    on_release:
+      then:
+        - lambda: |-
+            // Rule 4: lid open stops the motor at once, spin or agitate. It runs again once the lid is shut.
+            if (id(motor_relay).state) {
+              id(motor_relay).turn_off();
+              id(motor_off_at) = millis(); id(last_run_spin) = id(dir_relay).state;
+              ESP_LOGW("washer", "lid opened: motor stopped");
+            }
+            wl::ev("lid opened");
+    on_press:
+      then:
+        - lambda: 'wl::ev("lid closed");'
+  - {platform: template, name: "Spray", lambda: 'return id(spraying);'}
+  # read-only mirrors of the relays
+  - {platform: template, name: "Hot valve", lambda: 'return id(hot_relay).state;'}
+  - {platform: template, name: "Cold valve", lambda: 'return id(cold_relay).state;'}
+  - {platform: template, name: "Pump", lambda: 'return id(pump_relay).state;'}
+  - {platform: template, name: "Motor", lambda: 'return id(motor_relay).state;'}
+  - {platform: template, name: "Direction spin", lambda: 'return id(dir_relay).state;'}
+
+number:
+  # Fill time limits per water temperature (seconds). Kept across restarts. The board sets each one to
+  # (fill time + 90 s) after the first fill at that temperature with "Load size" = Large.
+  # Spray rinse: cold bursts during the first spin (after the wash drain). Motor + pump keep running.
+  - {platform: template, id: spray_first, name: "Spray first burst at", unit_of_measurement: s, min_value: 5, max_value: 300, step: 1, initial_value: 20, optimistic: true, restore_value: true, mode: box}
+  - {platform: template, id: spray_len, name: "Spray burst length", unit_of_measurement: s, min_value: 1, max_value: 30, step: 1, initial_value: 5, optimistic: true, restore_value: true, mode: box}
+  - {platform: template, id: spray_every, name: "Spray burst every", unit_of_measurement: s, min_value: 10, max_value: 300, step: 1, initial_value: 30, optimistic: true, restore_value: true, mode: box}
+  - {platform: template, id: spray_quiet, name: "Spray quiet at end", unit_of_measurement: s, min_value: 0, max_value: 300, step: 1, initial_value: 60, optimistic: true, restore_value: true, mode: box}
+  # Cycle times, set from the GUI (seconds of motor run). Kept across restarts; read at the start of each step.
+  - {platform: template, id: t_wash, name: "Wash time", unit_of_measurement: s, min_value: 60, max_value: 1800, step: 30, initial_value: 480, optimistic: true, restore_value: true, mode: box}
+  - {platform: template, id: t_rinse, name: "Rinse time", unit_of_measurement: s, min_value: 30, max_value: 900, step: 30, initial_value: 180, optimistic: true, restore_value: true, mode: box}
+  - {platform: template, id: t_mid_spin, name: "Spin time (between)", unit_of_measurement: s, min_value: 30, max_value: 600, step: 30, initial_value: 120, optimistic: true, restore_value: true, mode: box}
+  - {platform: template, id: t_final_spin, name: "Final spin time", unit_of_measurement: s, min_value: 60, max_value: 1200, step: 30, initial_value: 420, optimistic: true, restore_value: true, mode: box}
+  - {platform: template, id: fill_lim_hot, name: "Fill limit hot", unit_of_measurement: s, min_value: 60, max_value: 900, step: 1, initial_value: 600, optimistic: true, restore_value: true, mode: box}
+  - {platform: template, id: fill_lim_warm, name: "Fill limit warm", unit_of_measurement: s, min_value: 60, max_value: 900, step: 1, initial_value: 600, optimistic: true, restore_value: true, mode: box}
+  - {platform: template, id: fill_lim_cold, name: "Fill limit cold", unit_of_measurement: s, min_value: 60, max_value: 900, step: 1, initial_value: 600, optimistic: true, restore_value: true, mode: box}
+
+select:
+  - platform: template
+    id: wash_temp
+    name: "Wash temperature"
+    options: ["Hot", "Warm", "Cold"]
+    initial_option: "Warm"
+    optimistic: true
+    restore_value: true
+  - {platform: template, id: load_size, name: "Load size", options: ["Small", "Medium", "Large"], initial_option: "Medium", optimistic: true, restore_value: true}
+  - {platform: template, id: rinse_temp, name: "Rinse temperature", options: ["Hot", "Warm", "Cold"], initial_option: "Cold", optimistic: true, restore_value: true}
+  - {platform: template, id: spray_temp, name: "Spray temperature", options: ["Hot", "Warm", "Cold"], initial_option: "Cold", optimistic: true, restore_value: true}
+  - platform: template
+    id: manual_select
+    name: "Manual"
+    options: ["Off", "Fill hot", "Fill warm", "Fill cold", "Drain", "Agitate", "Spin"]
+    initial_option: "Off"
+    optimistic: true
+    set_action:
+      - lambda: |-
+          int m = 0;
+          if (x == "Fill hot") m = 1; else if (x == "Fill warm") m = 2; else if (x == "Fill cold") m = 3;
+          else if (x == "Drain") m = 4; else if (x == "Agitate") m = 5; else if (x == "Spin") m = 6;
+          if (m != 0 && (id(phase) == 1 || id(phase) == 5)) { ESP_LOGW("washer", "manual refused: program running"); return; }
+          id(manual_mode) = m;
+          if (m == 0) { if (id(phase) == 2) id(phase) = 0; }
+          else { id(phase) = 2; id(step_start) = millis(); id(run_ms) = 0; id(fault_msg) = ""; }
+
+button:
+  - platform: template
+    name: "Start normal cycle"
+    id: start_btn
+    on_press: [lambda: 'id(req_start) = true;']
+  - platform: template
+    name: "Stop"
+    id: stop_btn
+    on_press: [lambda: 'id(req_stop) = true;']
+  - platform: template
+    name: "Start normal wash"       # full wash with the normal-wash times (settings untouched)
+    on_press: [lambda: 'id(start_from) = -2; id(req_start) = true;']
+  - platform: template
+    name: "Start heavy duty"        # full wash with the heavy-duty times (settings untouched)
+    on_press: [lambda: 'id(start_from) = -1; id(req_start) = true;']
+  - platform: template
+    name: "Start rinse only"        # rinse fill, rinse, drain, (2nd rinse), final spin
+    on_press: [lambda: 'id(start_from) = 4; id(req_start) = true;']
+  - platform: template
+    name: "Start spin only"         # empty the tub: drain, then final spin
+    on_press: [lambda: 'id(start_from) = 10; id(req_start) = true;']
+  - platform: template
+    name: "Pause"
+    on_press: [lambda: 'id(req_pause) = true;']
+  - platform: template
+    name: "Resume"
+    on_press: [lambda: 'id(req_resume) = true;']
+  - platform: template
+    name: "Test RY1"
+    on_press: [lambda: 'if (id(phase) == 1 || id(phase) == 2) ESP_LOGW("washer", "test refused: busy"); else { id(test_relay) = 1; id(test_until) = millis() + 2000; ESP_LOGI("washer", "test RY1"); }']
+  - platform: template
+    name: "Test RY2"
+    on_press: [lambda: 'if (id(phase) == 1 || id(phase) == 2) ESP_LOGW("washer", "test refused: busy"); else { id(test_relay) = 2; id(test_until) = millis() + 2000; ESP_LOGI("washer", "test RY2"); }']
+  - platform: template
+    name: "Test RY3"
+    on_press: [lambda: 'if (id(phase) == 1 || id(phase) == 2) ESP_LOGW("washer", "test refused: busy"); else { id(test_relay) = 3; id(test_until) = millis() + 2000; ESP_LOGI("washer", "test RY3"); }']
+  - platform: template
+    name: "Test RY4"           # motor trigger relay alone, 2 s; idle only
+    on_press: [lambda: 'if (id(phase) == 1 || id(phase) == 2) ESP_LOGW("washer", "test refused: busy"); else { id(test_relay) = 5; id(test_until) = millis() + 2000; ESP_LOGI("washer", "test RY4"); }']
+  - platform: template
+    name: "Test direction"     # blue board CH1+CH2 on for 3 s, then off; idle only, motor held off
+    on_press: [lambda: 'if (id(phase) == 1 || id(phase) == 2 || id(motor_relay).state) ESP_LOGW("washer", "test refused: busy"); else { id(test_relay) = 4; id(test_until) = millis() + 3000; ESP_LOGI("washer", "test direction"); }']
+  - platform: restart
+    name: "Restart"
+
+text_sensor:
+  - platform: template
+    name: "Fault"
+    update_interval: 1s
+    lambda: 'return id(phase) == 4 ? id(fault_msg) : std::string("");'
+  - platform: template
+    name: "Program"
+    update_interval: 1s
+    lambda: 'return id(program);'
+  - platform: template
+    name: "Phase"
+    id: phase_txt
+    update_interval: 1s
+    lambda: |-
+      static const char *names[] = {"fill", "wash", "drain", "spin", "fill (rinse)", "rinse", "drain",
+                                    "spin (between rinses)", "fill (rinse 2)", "rinse 2", "drain", "final spin"};
+      static const char *man[] = {"", "fill hot", "fill warm", "fill cold", "drain", "agitate", "spin"};
+      switch (id(phase)) {
+        case 0: return {"idle"};
+        case 1: return std::string("cycle: ") + names[id(step)];
+        case 2: return std::string("manual: ") + man[id(manual_mode)];
+        case 3: return {"done"};
+        case 5: return std::string("paused: ") + names[id(step)];
+        default: return std::string("FAULT: ") + id(fault_msg);
+      }
+
+sensor:
+  - platform: template
+    name: "Cycle step"          # 0-7 while a program runs, -1 otherwise
+    update_interval: 1s
+    accuracy_decimals: 0
+    lambda: 'return (id(phase) == 1 || id(phase) == 5) ? id(step) : -1;'
+  - platform: template
+    name: "Step motor seconds"
+    unit_of_measurement: s
+    accuracy_decimals: 0
+    update_interval: 5s
+    lambda: 'return id(run_ms) / 1000.0;'
+  - platform: template
+    name: "Step seconds"
+    unit_of_measurement: s
+    accuracy_decimals: 0
+    update_interval: 5s
+    lambda: 'return (millis() - id(step_start)) / 1000.0;'
+  - platform: wifi_signal
+    name: "WiFi signal"
+    update_interval: 60s
+
+# ---------------- the controller: every 200 ms decide, then enforce the rules
+interval:
+  - interval: 200ms
+    then:
+      - lambda: |-
+          enum { FILL, AGI, DRAIN, SPIN };
+          // steps 7-10 (spin, second rinse) run only with "Double rinse" on; otherwise 6 -> 11
+          static const int TYPE[] = {FILL, AGI, DRAIN, SPIN, FILL, AGI, DRAIN, SPIN, FILL, AGI, DRAIN, SPIN};
+          const int pr = (id(phase) == 1 || id(phase) == 5) ? id(preset) : 0;
+          const uint32_t tw = pr == 2 ? ${heavy_wash_s} : (pr == 1 ? ${normal_wash_s} : (uint32_t) id(t_wash).state);
+          const uint32_t trn = pr == 2 ? ${heavy_rinse_s} : (pr == 1 ? ${normal_rinse_s} : (uint32_t) id(t_rinse).state);
+          const uint32_t tm = pr == 2 ? ${heavy_mid_spin_s} : (pr == 1 ? ${normal_mid_spin_s} : (uint32_t) id(t_mid_spin).state);
+          const uint32_t tf = pr == 2 ? ${heavy_final_spin_s} : (pr == 1 ? ${normal_final_spin_s} : (uint32_t) id(t_final_spin).state);
+          const uint32_t SECS[] = {0, tw, 0, tm, 0, trn, 0, tm, 0, trn, 0, tf};
+          const int NSTEPS = 12;
+          const uint32_t now = millis();
+          uint32_t dt = id(last_tick) ? now - id(last_tick) : 0; id(last_tick) = now;
+          // lid: the filtered sensor AND the raw pin (GPIO27, LOW = shut), so an opening lid acts at once
+          const bool lid = id(lid_closed).state && digitalRead(27) == LOW;
+          const bool below = id(lvl_not_full).state, full = id(lvl_full).state;
+
+          auto start_step = [&](int s) { id(step) = s; id(step_start) = now; id(run_ms) = 0; id(below_since) = 0; id(open_since) = 0; };
+          static const char *SN[] = {"fill", "wash", "drain", "spin", "fill (rinse)", "rinse", "drain",
+                                     "spin (between rinses)", "fill (rinse 2)", "rinse 2", "drain", "final spin"};
+          auto tc = [](const std::string &s) -> uint8_t { return s == "Hot" ? 0 : (s == "Warm" ? 1 : 2); };
+          auto fault = [&](const char *m) {
+            if (id(phase) == 1) { wl::stage(id(step), (now - id(step_start)) / 1000); wl::end(wl::FAULTED); }
+            id(phase) = 4; id(fault_msg) = m; ESP_LOGE("washer", "FAULT: %s", m); wl::ev("FAULT: %s", m); };
+
+          // ---- requests
+          if (id(req_stop) && (id(phase) == 1 || id(phase) == 5)) {
+            const uint32_t ref = id(phase) == 5 ? id(paused_at) : now;
+            wl::stage(id(step), (ref - id(step_start)) / 1000); wl::end(wl::STOPPED); }
+          if (id(req_stop)) { wl::ev("stop (phase %d)", id(phase)); }
+          if (id(req_stop)) { id(req_stop) = false; id(req_start) = false; id(phase) = 0; id(manual_mode) = 0;
+                              id(manual_select).publish_state("Off"); ESP_LOGI("washer", "stop"); }
+          if (id(req_start)) { id(req_start) = false;
+            const int pre = id(start_from) == -1 ? 2 : (id(start_from) == -2 ? 1 : 0);
+            const int from = pre ? 0 : id(start_from); id(start_from) = 0;
+            if (id(phase) == 1 || id(phase) == 2 || id(phase) == 5) ESP_LOGW("washer", "start ignored: busy");
+            else { id(phase) = 1; id(fault_msg) = ""; id(last_fill_ms) = 0;
+                   id(preset) = pre;
+                   id(program) = pre == 2 ? "heavy duty" : (pre == 1 ? "normal" : (from == 4 ? "rinse only" : (from == 10 ? "spin only" : "custom")));
+                   start_step(from); ESP_LOGI("washer", "cycle start: %s", id(program).c_str());
+                   wl::begin(pre == 2 ? 3 : (pre == 1 ? 4 : (from == 4 ? 1 : (from == 10 ? 2 : 0))), tc(std::string(id(wash_temp).current_option())), tc(std::string(id(rinse_temp).current_option())),
+                             tc(std::string(id(spray_temp).current_option())), std::string(id(load_size).current_option()) == "Small" ? 0 :
+                             (std::string(id(load_size).current_option()) == "Large" ? 2 : 1));
+                   wl::ev("start %s: wash %s, rinse %s, knob %s", id(program).c_str(), id(wash_temp).current_option().c_str(),
+                          id(rinse_temp).current_option().c_str(), id(load_size).current_option().c_str());
+                   wl::ev("step %d %s", from, SN[from]); } }
+          if (id(req_pause)) { id(req_pause) = false;
+            if (id(phase) == 1) { id(phase) = 5; id(paused_at) = now; ESP_LOGI("washer", "paused at step %d", id(step)); wl::ev("paused in %s", SN[id(step)]); }
+            else ESP_LOGW("washer", "pause ignored: no program running"); }
+          if (id(req_resume)) { id(req_resume) = false;
+            if (id(phase) == 5) { const uint32_t p = now - id(paused_at);   // the pause does not count toward step timers
+              id(step_start) += p; if (id(below_since)) id(below_since) += p; id(open_since) = 0;
+              id(phase) = 1; ESP_LOGI("washer", "resumed after %u s", p / 1000); wl::paused(p / 1000); wl::ev("resumed after %u s", p / 1000); }
+            else ESP_LOGW("washer", "resume ignored: not paused"); }
+
+          bool hot = false, cold = false, pump = false, motor = false, spin = false, spray = false;
+          int kind = -1, temp = 2;   // temp 0 hot, 1 warm, 2 cold
+          uint32_t secs = 0;
+          if (id(phase) == 1) {
+            kind = TYPE[id(step)]; secs = SECS[id(step)];
+            if (kind == FILL) {   // first fill: wash temperature; rinse fills: rinse temperature
+              std::string t = std::string(id(step) == 0 ? id(wash_temp).current_option() : id(rinse_temp).current_option());
+              temp = t == "Hot" ? 0 : (t == "Warm" ? 1 : 2);
+            }
+          } else if (id(phase) == 2) {
+            int m = id(manual_mode);
+            kind = m <= 3 ? FILL : (m == 4 ? DRAIN : (m == 5 ? AGI : SPIN)); temp = m - 1; secs = 0;
+            if (now - id(step_start) > ${manual_max_s} * 1000UL) { ESP_LOGW("washer", "manual timeout"); id(phase) = 0; id(manual_mode) = 0; id(manual_select).publish_state("Off"); kind = -1; }
+          }
+
+          bool advance = false;
+          if (kind == FILL) {
+            if (full) { advance = true; id(last_fill_ms) = now - id(step_start); id(last_fill_temp) = temp;   // rule 3: fill until full
+              const uint32_t fs = id(last_fill_ms) / 1000;
+              if (id(phase) == 1) wl::fill(id(step), fs);
+              wl::ev("full after %u s (%s, knob %s)", fs, temp == 0 ? "Hot" : (temp == 1 ? "Warm" : "Cold"), id(load_size).current_option().c_str());
+              if (std::string(id(load_size).current_option()) == "Large" && !(id(learned) & (1 << temp))) {   // learn the fill limit
+                auto call = (temp == 0 ? id(fill_lim_hot) : (temp == 1 ? id(fill_lim_warm) : id(fill_lim_cold)))->make_call();
+                call.set_value(fs + 90); call.perform(); id(learned) |= (1 << temp);
+                wl::ev("fill limit %s set to %u s (Large fill %u s + 90)", temp == 0 ? "hot" : (temp == 1 ? "warm" : "cold"), fs + 90, fs);
+              } }
+            else if (!below) { if (!id(open_since)) id(open_since) = now;   // neither contact closed
+                               if (now - id(open_since) > 3000) fault("level switch reads neither 15 nor 7"); }
+            else { id(open_since) = 0; hot = temp <= 1; cold = temp >= 1; }
+            const float lim = temp == 0 ? id(fill_lim_hot).state : (temp == 1 ? id(fill_lim_warm).state : id(fill_lim_cold).state);
+            const uint32_t lim_s = (lim >= 60 && lim <= 900) ? (uint32_t) lim : ${fill_max_s};
+            if (!full && now - id(step_start) > lim_s * 1000UL) {
+              fault("fill timeout (no water? stuck switch?) - draining");
+              id(fault_drain) = true; id(fd_start) = now; id(fd_below) = 0;
+            }
+          } else if (kind == DRAIN) {
+            pump = true;
+            if (below) { if (!id(below_since)) id(below_since) = now;
+                         if (id(phase) == 1) {
+                           const int lt = id(last_fill_temp);   // drain follows the fill it is emptying
+                           const uint32_t pct = lt == 1 ? ${drain_pct_warm} : (lt == 0 ? ${drain_pct_hot} : ${drain_pct_cold});
+                           const uint32_t need = id(last_fill_ms) ? id(last_fill_ms) / 100 * pct + ${drain_margin_s} * 1000UL : 0;
+                           if (now - id(below_since) >= ${drain_after_reset_s} * 1000UL && now - id(step_start) >= need) {
+                             advance = true; wl::reset(id(step), (id(below_since) - id(step_start)) / 1000); }
+                         } }
+            else if (now - id(step_start) > ${drain_max_s} * 1000UL) fault("drain timeout");
+          } else if (kind == AGI) {
+            motor = true; spin = false;
+            if (secs && id(run_ms) >= secs * 1000UL) advance = true;
+          } else if (kind == SPIN) {
+            pump = true; motor = true; spin = true;
+            if (secs && id(run_ms) >= secs * 1000UL) advance = true;
+            if (full) {                    // water must never be "full" in a spin: stop motor, keep pumping
+              fault("tub read FULL during spin - motor stopped, draining");
+              id(fault_drain) = true; id(fd_start) = now; id(fd_below) = 0;
+            } else if (id(phase) == 1 && id(step) == 3 && id(spray_on).state && below &&
+                       id(motor_relay).state && id(pump_relay).state && id(dir_relay).state) {
+              // spray rinse, first spin only, water per "Spray temperature"
+              const uint32_t t = id(run_ms) / 1000, first = id(spray_first).state, len = id(spray_len).state,
+                             every = id(spray_every).state, quiet = id(spray_quiet).state;
+              if (t >= first && t + quiet < secs && every > 0 && (t - first) % every < len) spray = true;
+            }
+          }
+          if (id(phase) == 4 || id(phase) == 0 || id(phase) == 3 || id(phase) == 5) { hot = cold = pump = motor = spin = spray = false; }
+          if (spray) { std::string t = std::string(id(spray_temp).current_option());
+                       hot = t != "Cold"; cold = t != "Hot"; }
+          if (id(fault_drain)) {        // after a fill timeout: pump until "not full" + drain_extra, max drain_max
+            if (id(phase) != 4) id(fault_drain) = false;
+            else {
+              pump = true;
+              if (below) { if (!id(fd_below)) id(fd_below) = now; if (now - id(fd_below) > ${drain_extra_s} * 1000UL) id(fault_drain) = false; }
+              if (now - id(fd_start) > ${drain_max_s} * 1000UL) id(fault_drain) = false;
+              if (!id(fault_drain)) { pump = false; ESP_LOGW("washer", "fault drain finished"); }
+            }
+          }
+          if (id(test_relay) == 4 && id(phase) != 1 && id(phase) != 2 && now <= id(test_until)) { hot = cold = pump = motor = false; spin = true; }  // direction test: K5 only
+
+          if (advance) {
+            if (id(phase) == 1) wl::stage(id(step), (now - id(step_start)) / 1000);
+            if (id(phase) == 2) { id(phase) = 0; id(manual_mode) = 0; id(manual_select).publish_state("Off"); wl::ev("manual done"); }
+            else if (id(step) + 1 >= NSTEPS) { id(phase) = 3; ESP_LOGI("washer", "cycle done"); wl::end(wl::COMPLETED); wl::ev("wash done"); }
+            else { int nx = id(step) + 1; if (nx == 7 && !id(double_rinse).state) nx = 11;
+                   start_step(nx); ESP_LOGI("washer", "step %d", id(step)); wl::ev("step %d %s", nx, SN[nx]); }
+            hot = cold = false; motor = false; spray = false;   // re-evaluate next tick
+          }
+
+          // ================= SAFETY RULES (always enforced) =================
+          if ((hot || cold) && !spray) pump = false;           // rule 2: never pump while filling (spray rinse excepted)
+          if (motor && !lid) motor = false;                    // rule 4: no motor (spin or agitate) with the lid open
+          const bool dir_spin = id(dir_relay).state;
+          if (dir_spin != spin) {                              // rule 1: K5 only with K4 off + delay
+            motor = false;
+            uint32_t need = id(last_run_spin) ? ${spin_coast_ms} : ${dir_delay_ms};
+            if (!id(motor_relay).state && now - id(motor_off_at) >= need) {
+              if (spin) id(dir_relay).turn_on(); else id(dir_relay).turn_off();
+              id(dir_changed_at) = now;
+            }
+          }
+          if (motor && now - id(dir_changed_at) < 300) motor = false;   // let K5 contacts settle
+
+          // relay test: pulse one onboard relay for 2 s, only when no cycle/manual is running
+          if (id(test_relay) && (id(phase) == 1 || id(phase) == 2 || now > id(test_until))) id(test_relay) = 0;
+          const int tr = id(test_relay);
+          if (tr == 1) hot = true; else if (tr == 2) cold = true; else if (tr == 3) pump = true; else if (tr == 5) motor = true;
+
+          // ===== HARD INTERLOCKS (last word before the relays). Apply to every program, manual mode, relay
+          // test, spray burst and web request; only a reflash removes them.
+          //  0. No motor while the lid is open (also covers the RY4 relay test).
+          //  1. No water valve opens while the level switch says FULL. Reads the raw pin too (no 1 s slosh
+          //     filter), so it acts at once.
+          //  2. No water valve opens while the pump runs, EXCEPT a spray burst in a running spin (motor on,
+          //     blue board on spin): that is the only time water + pump together is wanted.
+          {
+            const bool full_raw = digitalRead(4) == LOW;   // GPIO4 = level switch "full" (R23), LOW = full
+            const bool pumping = pump || id(pump_relay).state;
+            const bool spray_ok = spray && id(phase) == 1 && id(motor_relay).state && id(dir_relay).state && !full && !full_raw;
+            const char *why = (full || full_raw) ? "tub reads FULL" : ((pumping && !spray_ok) ? "pump is on" : nullptr);
+            static bool blocked = false;
+            if (why) {
+              if ((hot || cold) && !blocked) { ESP_LOGW("washer", "INTERLOCK: valve blocked, %s", why); wl::ev("INTERLOCK: valve blocked, %s", why); }
+              blocked = hot || cold;
+              hot = false; cold = false;
+            } else blocked = false;
+            static bool mblocked = false;
+            if (motor && !lid) { if (!mblocked) { ESP_LOGW("washer", "INTERLOCK: motor held, lid open"); wl::ev("INTERLOCK: motor held, lid open"); } mblocked = true; motor = false; }
+            else if (lid) mblocked = false;
+          }
+
+          // offs first, then ons
+          if (!pump && id(pump_relay).state) id(pump_relay).turn_off();
+          if (!hot && id(hot_relay).state) id(hot_relay).turn_off();
+          if (!cold && id(cold_relay).state) id(cold_relay).turn_off();
+          if (!motor && id(motor_relay).state) { id(motor_relay).turn_off(); id(motor_off_at) = now; id(last_run_spin) = dir_spin; }
+          if (hot && !id(hot_relay).state) id(hot_relay).turn_on();
+          if (cold && !id(cold_relay).state) id(cold_relay).turn_on();
+          if (pump && !id(pump_relay).state && !id(hot_relay).state && !id(cold_relay).state) id(pump_relay).turn_on();
+          if (motor && !id(motor_relay).state && id(dir_relay).state == spin) id(motor_relay).turn_on();
+          if (id(motor_relay).state) id(run_ms) += dt;
+          if (id(pump_relay).state) wl::pump(dt);
+          if (spray != id(spraying)) { id(spraying) = spray; ESP_LOGI("washer", "spray burst %s", spray ? "ON" : "off"); }
+          {  // event log: every relay / level switch / mode change
+            static const char *RN[] = {"hot valve", "cold valve", "pump", "motor", "direction spin", "level not-full", "level FULL", "spray"};   // lid: logged by its own sensor
+            const bool b[8] = {id(hot_relay).state, id(cold_relay).state, id(pump_relay).state, id(motor_relay).state,
+                               id(dir_relay).state, below, full, id(spraying)};
+            static int last = -1;
+            int m = 0; for (int i = 0; i < 8; i++) if (b[i]) m |= 1 << i;
+            if (last >= 0) for (int i = 0; i < 8; i++) if (((m ^ last) >> i) & 1) wl::ev("%s %s", RN[i], b[i] ? "ON" : "off");
+            last = m;
+            static int lmode = -1;
+            const int md = id(phase) == 2 ? id(manual_mode) : 0;
+            static const char *MN[] = {"", "fill hot", "fill warm", "fill cold", "drain", "agitate", "spin"};
+            if (md != lmode) { if (md) wl::ev("manual %s", MN[md]); lmode = md; }
+          }

@@ -1,0 +1,3 @@
+# ESPHome build output and your private settings
+/.esphome/
+/secrets.yaml

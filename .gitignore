@@ -1,0 +1,10 @@
+# private settings: Wi-Fi, logins, keys
+secrets.yaml
+# recorder data (a log of your household's laundry)
+*.db
+*.db-wal
+*.db-shm
+# build output
+.esphome/
+__pycache__/
+*.pyc
